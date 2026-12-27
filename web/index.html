@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IC-RX7 Scan Viewer</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 24px; }
+    h1 { margin-bottom: 8px; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin-bottom: 12px; }
+    label { display: block; font-size: 12px; color: #444; margin-bottom: 4px; }
+    input { padding: 8px; width: 140px; }
+    button { padding: 10px 16px; cursor: pointer; }
+    #status { margin: 8px 0 16px; min-height: 20px; }
+    table { border-collapse: collapse; width: 100%; max-width: 760px; }
+    th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+    th { background: #f5f5f5; }
+    .ok { color: #0b7a0b; }
+    .err { color: #a00000; }
+  </style>
+</head>
+<body>
+  <h1>IC-RX7 Frequency Scanner</h1>
+  <p>Run a scan and load results into the table below.</p>
+
+  <div class="row">
+    <div>
+      <label for="start">Start (MHz)</label>
+      <input id="start" type="number" step="0.001" value="118.000">
+    </div>
+    <div>
+      <label for="end">End (MHz)</label>
+      <input id="end" type="number" step="0.001" value="136.000">
+    </div>
+    <div>
+      <label for="step">Step (MHz)</label>
+      <input id="step" type="number" step="0.001" value="0.025">
+    </div>
+    <div>
+      <label for="dwell">Dwell (ms)</label>
+      <input id="dwell" type="number" step="1" value="100">
+    </div>
+    <div>
+      <label for="port">Serial Port</label>
+      <input id="port" type="text" value="COM4">
+    </div>
+    <div>
+      <button id="scanBtn" type="button">Run Scan</button>
+    </div>
+  </div>
+
+  <div id="status"></div>
+
+  <div class="row" style="margin-top: 8px;">
+    <button id="loadMemoryBtn" type="button">Load memory channels</button>
+  </div>
+
+  <h2>Scan results</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Target (MHz)</th>
+        <th>Actual (MHz)</th>
+        <th>Mode</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody id="resultsBody"></tbody>
+  </table>
+
+  <h2 style="margin-top: 28px;">Memory channels</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Channel</th>
+        <th>Frequency (MHz)</th>
+        <th>Mode</th>
+        <th>Name</th>
+      </tr>
+    </thead>
+    <tbody id="memoryBody"></tbody>
+  </table>
+
+  <script>
+    const statusEl = document.getElementById("status");
+    const bodyEl = document.getElementById("resultsBody");
+    const memoryBodyEl = document.getElementById("memoryBody");
+    const scanBtn = document.getElementById("scanBtn");
+    const loadMemoryBtn = document.getElementById("loadMemoryBtn");
+
+    function setStatus(message, isError) {
+      statusEl.textContent = message;
+      statusEl.className = isError ? "err" : "ok";
+    }
+
+    function renderRows(rows) {
+      bodyEl.innerHTML = "";
+      rows.forEach((row, index) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${index + 1}</td>
+          <td>${row.target_mhz.toFixed(3)}</td>
+          <td>${row.actual_mhz.toFixed(3)}</td>
+          <td>${row.mode}</td>
+          <td>${row.success ? "OK" : "FAILED"}</td>
+        `;
+        bodyEl.appendChild(tr);
+      });
+    }
+
+    function renderMemory(rows) {
+      memoryBodyEl.innerHTML = "";
+      if (!rows || rows.length === 0) {
+        memoryBodyEl.innerHTML = '<tr><td colspan="4">No memory entries.</td></tr>';
+        return;
+      }
+
+      rows.forEach((row) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${row.channel}</td>
+          <td>${Number(row.frequency).toFixed(3)}</td>
+          <td>${row.mode}</td>
+          <td>${row.name || ""}</td>
+        `;
+        memoryBodyEl.appendChild(tr);
+      });
+    }
+
+    async function loadMemoryTable() {
+      try {
+        const response = await fetch("/api/memory");
+        const result = await response.json();
+        if (!response.ok || !result.ok) {
+          renderMemory([]);
+          return;
+        }
+        renderMemory(result.rows || []);
+      } catch (error) {
+        renderMemory([]);
+      }
+    }
+
+    async function runScan() {
+      scanBtn.disabled = true;
+      setStatus("Scanning...", false);
+      bodyEl.innerHTML = "";
+
+      const payload = {
+        start: Number(document.getElementById("start").value),
+        end: Number(document.getElementById("end").value),
+        step: Number(document.getElementById("step").value),
+        dwell_ms: Number(document.getElementById("dwell").value),
+        port: document.getElementById("port").value
+      };
+
+      try {
+        const response = await fetch("/api/scan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const result = await response.json();
+        if (!response.ok || !result.ok) {
+          setStatus(result.error || "Scan failed", true);
+          return;
+        }
+        renderRows(result.rows);
+        setStatus(`Scan complete: ${result.rows.length} point(s).`, false);
+      } catch (error) {
+        setStatus(`Request error: ${error.message}`, true);
+      } finally {
+        scanBtn.disabled = false;
+      }
+    }
+
+    scanBtn.addEventListener("click", runScan);
+    loadMemoryBtn.addEventListener("click", loadMemoryTable);
+    loadMemoryTable();
+  </script>
+</body>
+</html>

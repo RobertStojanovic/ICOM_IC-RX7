@@ -1,0 +1,15 @@
+# Local settings and secrets
+.env
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Personal radio data and photos
+dumps/
+*.rx7img
+*.jpeg
+*.jpg
+memory.csv

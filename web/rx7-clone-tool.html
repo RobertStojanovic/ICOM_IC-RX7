@@ -1,0 +1,1801 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>IC-RX7 Clone Tool</title>
+<meta name="claude:search" content="A browser tool for the Icom IC-RX7 receiver: it reads the radio's full memory over a USB clone cable with Web Serial, or opens a saved .rx7img or CS-RX7 .icf file, decodes it and lets you edit it. An amber dot-matrix screen like the radio's own LCD animates the clone and previews channels. A section tree and tables show memory channels by category and group, program search banks and links, basic search bands, auto write channels and common settings, much like Icom's CS-RX7 programming software. Channels and common settings can be edited and saved back to a file.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600&family=Inter:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0b1726);--panel:light-dark(#f3f8fc,#112236);--ink:light-dark(#10223a,#e6eef7);
+  --sub:light-dark(#4d6178,#9fb3c8);--line:light-dark(#d5e3ef,#22374f);--sky:#4fb3e8;--skyink:#0b1726;
+  --accent:#ff7a1a;--sel:light-dark(#dff0fb,#1b3a57);--bad:light-dark(#c0392b,#ff7b6e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow-x:clip;
+  display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom,0px)}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;font-weight:600;line-height:1.1;margin:0}
+button,.btn{font:600 14px Inter,sans-serif;border:0;border-radius:8px;padding:0 14px;min-height:40px;cursor:pointer;
+  background:var(--skyink);color:#fff;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+button.ghost,.btn.ghost{background:transparent;color:inherit;box-shadow:inset 0 0 0 1px currentColor}
+button.hot{background:var(--accent);color:#fff}
+button:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible,.btn:focus-within,select:focus-visible,input:focus-visible,nav button:focus-visible,tr:focus-visible,#lcd:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+select,input[type=search],input[type=text]{font:16px Inter,sans-serif;min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;width:100%}
+select:disabled,input:disabled{opacity:.45}
+input[type=search]{width:auto}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
+
+header.top{background:var(--sky);color:var(--skyink);padding:calc(10px + env(safe-area-inset-top,0px)) 16px 10px}
+.hrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+header.top h1{font-size:24px;margin-right:auto}
+#status{font-size:14px;flex:1 1 220px}
+#status b{font-weight:600}
+#status .chg{background:var(--accent);color:#fff;border-radius:99px;padding:1px 9px;font-weight:600;margin-left:4px}
+progress{width:100%;height:8px;accent-color:var(--accent);margin-top:8px}
+
+.app{flex:1;display:grid;grid-template-columns:290px minmax(0,1fr);min-height:0}
+.app.editing{grid-template-columns:290px minmax(0,1fr) 400px}
+.side{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--panel)}
+.bezel{margin:12px 12px 6px;padding:9px 11px 11px;border-radius:16px;background:linear-gradient(#454b54,#33383f);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 3px 8px rgba(0,0,0,.25)}
+.strip{display:flex;justify-content:space-between;align-items:baseline;background:linear-gradient(#d3d7dc,#a7adb4);color:#2b3037;
+  border-radius:7px 7px 0 0;padding:3px 9px 2px;font:600 9px Inter,sans-serif;letter-spacing:.05em}
+.strip b{font:600 14px Outfit,sans-serif;letter-spacing:.02em}
+.glass{background:linear-gradient(#a7adb4,#9aa0a7);padding:0 7px 7px;border-radius:0 0 7px 7px}
+#lcd{display:block;width:100%;height:auto;border-radius:4px;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(0,0,0,.3)}
+.lcdhint{color:#c9ced5;font-size:11px;text-align:center;margin-top:6px}
+nav{flex:1;overflow:auto;padding:4px 6px 24px}
+nav ul{list-style:none;margin:0;padding:0 0 0 12px}
+nav>ul{padding:0}
+nav button{all:unset;box-sizing:border-box;display:block;width:100%;padding:5px 8px;border-radius:6px;cursor:pointer;
+  font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+nav button:hover{background:var(--sel)}
+nav button[aria-current=true]{background:var(--sel);box-shadow:inset 3px 0 0 var(--accent);font-weight:600}
+nav .sec{font:600 12px Inter,sans-serif;color:var(--sub);padding:12px 8px 4px}
+nav .n{color:var(--sub);font-weight:400}
+main{overflow:auto;padding:18px 20px 40px}
+main h2{font-size:28px;margin-bottom:4px}
+.meta{color:var(--sub);margin:0 0 14px;font-size:14px}
+.tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:99px;background:var(--sel);color:var(--sub);margin-left:6px;vertical-align:middle;font-weight:400}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;background:var(--sel);font-size:13px;margin:2px 4px 2px 0}
+
+.scroll{overflow:auto;max-height:max(320px,calc(100vh - 290px));border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th{font:600 12px Inter,sans-serif;color:var(--sub);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;white-space:nowrap;z-index:1}
+td{padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--bg)}
+tr:last-child td{border-bottom:0}
+td.num,th.num{text-align:right}
+td.dim{color:var(--sub)}
+td.on{color:var(--accent);font-weight:600}
+tbody tr:hover td{background:var(--sel)}
+tr.click{cursor:pointer}
+tr.chg td:first-child{box-shadow:inset 4px 0 0 var(--accent)}
+tr.sel td{background:var(--sel)}
+.scroll .name{position:sticky;left:0}
+th.name{z-index:2}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-top:8px}
+.card{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--panel)}
+.card h3{font-size:17px;margin-bottom:8px}
+.big{font:600 32px Outfit,sans-serif;color:var(--accent)}
+dl.set{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,150px);gap:6px 12px;margin:0;align-items:center}
+dl.set dt{color:var(--sub);font-size:14px}
+dl.set dd{margin:0}
+dl.set dd.chgv select,dl.set dd.chgv input{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.empty{max-width:640px;margin:6vh auto;text-align:center}
+.empty h2{font-size:40px;margin-bottom:10px}
+.empty p{color:var(--sub);font-size:17px}
+.warn{color:var(--bad);font-weight:600}
+
+#editor{border-left:1px solid var(--line);background:var(--panel);overflow:auto;padding:16px 18px 40px}
+#editor .edhead{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;margin-bottom:12px}
+#editor h2{font-size:24px;margin-bottom:4px}
+#editor label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--sub);font-weight:600;margin-bottom:10px}
+#editor .two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+#editor .checks{border:1px solid var(--line);border-radius:8px;padding:8px 12px 2px;margin:2px 0 12px;display:flex;flex-wrap:wrap;gap:0 18px}
+#editor .checks legend{font-size:13px;color:var(--sub);font-weight:600;padding:0 4px}
+#editor .checks label{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-weight:400;font-size:15px;min-height:36px;margin:0}
+#edMsg{min-height:1.4em;margin:4px 0 10px;font-size:14px}
+#edMsg.ok{color:light-dark(#1a7f3c,#5fd38a);font-weight:600}
+
+details#logbox{border-top:1px solid var(--line);background:var(--panel)}
+details#logbox summary{cursor:pointer;padding:10px 16px;font-weight:600;min-height:44px;display:flex;align-items:center;gap:10px}
+details#logbox summary span{font-weight:400;color:var(--sub);font-size:13px}
+.logctl{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:0 16px 8px}
+.logctl label{display:flex;gap:6px;align-items:center;font-size:14px}
+.logctl select{width:auto}
+.btnrow{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.btnrow button{margin:0}
+button.danger{box-shadow:inset 0 0 0 1px var(--bad);color:var(--bad);background:transparent}
+button.danger.armed{background:var(--bad);color:#fff}
+#editor .tools{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+#editor .tools h3{font-size:15px;margin-bottom:8px}
+dialog#wdlg{border:0;border-radius:14px;padding:0;max-width:min(620px,calc(100vw - 24px));width:100%;background:var(--bg);color:var(--ink);box-shadow:0 12px 40px rgba(0,0,0,.4)}
+dialog#wdlg::backdrop{background:rgba(5,12,22,.55)}
+#wdlg .wd{padding:18px 20px}
+#wdlg h2{font-size:24px;margin-bottom:6px}
+#wdlg ul.chk{list-style:none;padding:0;margin:10px 0;font-size:14px}
+#wdlg ul.chk li{padding:3px 0 3px 26px;position:relative}
+#wdlg ul.chk li::before{content:'✓';position:absolute;left:4px;color:light-dark(#1a7f3c,#5fd38a);font-weight:600}
+#wdlg ul.chk li.bad::before{content:'✗';color:var(--bad)}
+#wdlg ul.chk li.bad{color:var(--bad)}
+#wdlg label.ack{display:flex;gap:10px;align-items:flex-start;margin:12px 0;font-size:15px}
+#wdlg ol{padding-left:20px;font-size:14px;color:var(--sub)}
+#log{font:12px/1.4 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-all;max-height:30vh;overflow:auto;margin:0;padding:8px 16px 14px}
+
+@media(max-width:1100px){.app.editing{grid-template-columns:290px minmax(0,1fr)}
+  #editor{position:fixed;top:0;right:0;bottom:0;width:min(420px,100vw);z-index:20;box-shadow:-8px 0 24px rgba(0,0,0,.3)}}
+@media(max-width:760px){
+  .app,.app.editing{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .side{border-right:0;border-bottom:1px solid var(--line);max-height:48vh}
+  .bezel{width:min(320px,calc(100% - 24px));margin:10px auto 4px}
+  .lcdhint{display:none}
+  nav{max-height:20vh}
+  main{padding:14px 12px 30px}
+  header.top h1{font-size:20px;width:100%}
+  table{font-size:13px}
+  .scroll .name{max-width:44vw;overflow:hidden;text-overflow:ellipsis}
+  #editor{width:100vw}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="hrow">
+    <h1>IC-RX7 Clone Tool</h1>
+    <button id="btnConnect">Connect</button>
+    <button id="btnDisconnect" class="ghost" disabled>Disconnect</button>
+    <button id="btnRead" class="hot" disabled>Read from radio</button>
+    <button id="btnWrite" class="ghost" disabled>Write to radio</button>
+    <label class="btn ghost" for="fileIn">Open file<input type="file" id="fileIn" accept=".rx7img,.icf"></label>
+    <button id="btnSave" class="ghost" disabled>Save .rx7img</button>
+    <button id="btnSaveIcf" class="ghost" disabled>Save .icf</button>
+    <button id="btnRevert" class="ghost" disabled>Revert all</button>
+  </div>
+  <div class="hrow" style="margin-top:8px">
+    <div id="status">Not connected. No image loaded.</div>
+    <input type="search" id="q" placeholder="Find a channel: name or MHz" aria-label="Find a channel" disabled>
+  </div>
+  <progress id="prog" value="0" max="3650" hidden></progress>
+</header>
+
+<div class="app" id="app">
+  <aside class="side">
+    <div class="bezel">
+      <div class="strip"><span>WIDEBAND RECEIVER</span><b>IC-RX7</b></div>
+      <div class="glass"><canvas id="lcd" tabindex="0" role="img" aria-label="Radio display"></canvas></div>
+      <div class="lcdhint">Tap the screen to toggle the backlight</div>
+    </div>
+    <nav id="tree" aria-label="Sections"></nav>
+  </aside>
+  <main id="view">
+    <div class="empty">
+      <h2>Read your IC-RX7</h2>
+      <p>Connect the clone cable, power the radio on, then press <b>Connect</b> and <b>Read from radio</b>. About 90 seconds later every channel, search bank and setting appears here, ready to edit. You can also open a saved <b>.rx7img</b> or CS-RX7 <b>.icf</b> file.</p>
+    </div>
+  </main>
+  <aside id="editor" hidden aria-label="Edit channel"></aside>
+</div>
+
+<details id="logbox">
+  <summary>Serial log <span>connection settings and raw traffic</span></summary>
+  <div class="logctl">
+    <label>Baud <select id="baud"><option>4800</option><option selected>9600</option><option>19200</option><option>38400</option></select></label>
+    <label><input type="checkbox" id="dtr" checked> Raise DTR/RTS</label>
+    <label><input type="checkbox" id="hispeed" checked> High speed (38400) after handshake</label>
+    <label><input type="checkbox" id="raw"> Log raw bytes</label>
+    <label>Write pause per block <select id="pace"><option value="0">0 ms</option><option value="5" selected>5 ms</option><option value="10">10 ms</option><option value="25">25 ms</option></select></label>
+    <button id="btnCopyLog" class="ghost">Copy log</button>
+    <button id="btnClearLog" class="ghost">Clear</button>
+  </div>
+  <pre id="log">Ready.</pre>
+</details>
+<dialog id="wdlg" aria-labelledby="wdTitle"><div class="wd" id="wdBody"></div></dialog>
+
+<script>
+{
+// ====================================================================================
+// Image layout (see src/rx7_image.py for how each field was confirmed)
+// ====================================================================================
+const IMAGE_SIZE = 0x1C840, BLOCK_STEP = 32, BLOCK_RAW = 33, NUM_BLOCKS = IMAGE_SIZE / BLOCK_STEP;
+const A = {CAT:0x0579A, GRP:0x0593A, NUM:0x0BD3A, CHN:0x0CFFA, AW:0x133FA, PS:0x13EEA, BS:0x14174,
+  LINK:0x198E0, ORDER:0x1B1E0, RECFREE:0x1BE60, SSKIP:0x1BF28, PSKIP:0x1BFF0, NAMEFREE:0x1C266, GLINK:0x1C336, GSKIP:0x1C3FE,
+  NSKIP:0x1C4C6, COMMENT:0x1C58E, DKEY:0x1C5A0, PSLM:0x1C666, PSLN:0x1C68E, VFO:0x1C730, COMMON:0x1C7F0};
+const MODES = ['FM','WFM','AM','?'];
+const DUP = ['','-DUP','+DUP','?'];
+const TONES = {0:'',2:'TSQL',5:'DTCS'};
+const STEPS = ['5k','6.25k','7.5k','8.33k','9k','10k','12.5k','15k','20k','25k','30k','50k','100k','125k','200k','?'];
+const CTCSS = [67.0,69.3,71.9,74.4,77.0,79.7,82.5,85.4,88.5,91.5,94.8,97.4,100.0,103.5,107.2,110.9,114.8,118.8,123.0,127.3,131.8,136.5,141.3,146.2,151.4,156.7,159.8,162.2,165.5,167.9,171.3,173.8,177.3,179.9,183.5,186.2,189.9,192.8,196.6,199.5,203.5,206.5,210.7,218.1,225.7,229.1,233.6,241.8,250.3,254.1];
+const DTCS = [23,25,26,31,32,36,43,47,51,53,54,65,71,72,73,74,114,115,116,122,125,131,132,134,143,145,152,155,156,162,165,172,174,205,212,223,225,226,243,244,245,246,251,252,255,261,263,265,266,271,274,306,311,315,325,331,332,343,346,351,356,364,365,371,411,412,413,423,431,432,445,446,452,454,455,462,464,465,466,503,506,516,523,526,532,546,565,606,612,624,627,631,632,654,662,664,703,712,723,731,732,734,743,754];
+const pad3 = n => String(n).padStart(3,'0');
+
+// Common settings: [offset from COMMON ('fm' = FM antenna bit), label, [[value,label]...], confirmed by an edit]
+const range = (lo, hi, f=String) => Array.from({length:hi-lo+1}, (_, i) => [lo+i, f(lo+i)]);
+const OFFON = [[0,'OFF'],[1,'ON']], TONEC = [[1,'Normal'],[2,'Boost']];
+const PAUSE = range(0, 10, v => v === 10 ? 'Hold' : 2*(v+1)+'sec'), RESUME = range(0, 6, v => v === 6 ? 'Hold' : v+'sec');
+const COMMON = [
+  ['Set Mode', [[0x0D,'RF Gain',range(0,10,v => v === 0 ? 'Min' : v === 10 ? 'Max' : String(v)),1],
+    [0x0E,'Auto Power OFF',range(0,4,v => v ? 30*v+'min' : 'OFF'),1],
+    [0x0F,'Auto Power ON',range(0,47,v => v ? Math.floor(v/2)+':'+(v%2 ? '30' : '00') : 'OFF'),1],
+    [0x10,'Power Save',[[1,'Auto'],[0,'OFF']],1],[0x0C,'Dial Func',[[0,'Audio Volume'],[1,'Tuning Dial']],1],
+    [0x11,'Dial Speed-Up',OFFON,1],[0x12,'Key Lock',[[0,'Normal'],[1,'no SQL']],1]]],
+  ['Antenna', [[0x0B,'AM Antenna',[[1,'External-LOCAL'],[0,'External-DX']],1],['fm','FM Antenna',[[1,'External'],[0,'Earphone']],0]]],
+  ['CI-V', [[0x13,'CI-V Address',range(0,0x7F,v => v.toString(16).toUpperCase().padStart(2,'0')),1],
+    [0x14,'CI-V Baud Rate',[[0,'300'],[1,'1200'],[2,'4800'],[3,'9600'],[4,'19200'],[5,'Auto']],1],[0x15,'CI-V Transceive',OFFON,1]]],
+  ['Display', [[0x1B,'Backlight',OFFON,1],[0x1C,'LCD Contrast',range(1,16),1],[0x1D,'Opening Logo',OFFON,1],[0x1F,'Font Size',[[0,'Small'],[1,'Large']],1]]],
+  ['Sounds', [[0x16,'Key-Touch Beep',OFFON,1],[0x17,'Beep Level',range(0,9),1]]],
+  ['Sounds (FM)', [[0x35,'Tone Control (Bass)',TONEC,1],[0x36,'Tone Control (Treble)',TONEC,0]]],
+  ['Sounds (WFM)', [[0x3B,'AF Filter',OFFON,1],[0x37,'Tone Control (Bass)',TONEC,0],[0x38,'Tone Control (Treble)',TONEC,0]]],
+  ['Sounds (AM)', [[0x3C,'AF Filter',OFFON,1],[0x39,'Tone Control (Bass)',TONEC,0],[0x3A,'Tone Control (Treble)',TONEC,0]]],
+  ['Scan', [[0x02,'Priority',OFFON,1],[0x03,'Stop Beep',OFFON,0],[0x04,'Pause Timer',PAUSE,1],[0x05,'Resume Timer',RESUME,1]]],
+  ['Search', [[0x06,'Program Skip',OFFON,1],[0x08,'Stop Beep',OFFON,0],[0x09,'Pause Timer',PAUSE,1],[0x0A,'Resume Timer',RESUME,1]]],
+];
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const mhz = hz => (hz / 1e6).toFixed(6);
+const hex = b => Array.from(b).map(x => x.toString(16).padStart(2,'0')).join(' ');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const toB64 = u8 => { let s = ''; for(let i=0; i<u8.length; i+=0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i+0x8000)); return btoa(s); };
+const fromB64 = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ====================================================================================
+// LCD: a 132 x 64 dot-matrix screen drawn on a canvas, amber backlight like the radio
+// ====================================================================================
+const FONT = {' ':'00000000000000',
+  A:'0E11111F111111',B:'1E11111E11111E',C:'0E11101010110E',D:'1E11111111111E',E:'1F10101E10101F',F:'1F10101E101010',
+  G:'0E11101711110F',H:'1111111F111111',I:'0E04040404040E',J:'0702020202120C',K:'11121418141211',L:'1010101010101F',
+  M:'111B1515111111',N:'11111915131111',O:'0E11111111110E',P:'1E11111E101010',Q:'0E11111115120D',R:'1E11111E141211',
+  S:'0F10100E01011E',T:'1F040404040404',U:'1111111111110E',V:'11111111110A04',W:'1111111515150A',X:'11110A040A1111',
+  Y:'1111110A040404',Z:'1F01020408101F',
+  0:'0E11131519110E',1:'040C040404040E',2:'0E11010204081F',3:'1F02040201110E',4:'02060A121F0202',5:'1F101E0101110E',
+  6:'0608101E11110E',7:'1F010204080808',8:'0E11110E11110E',9:'0E11110F01020C',
+  '.':'00000000000C0C','-':'0000001F000000',':':'000C0C000C0C00','/':'00010204081000','>':'08040201020408',
+  '<':'02040810080402','+':'0004041F040400','%':'18190204081303','&':'0C12140815120D',',':'000000000C0408',
+  '(':'02040808080402',')':'08040202020408','?':'0E110102040004',"'":'0C040800000000','!':'04040404040004',
+  '#':'0A0A1F0A1F0A0A','*':'0004150E150400','=':'00001F001F0000','_':'0000000000001F'};
+const NARROW = ".:,'!";
+const RADIO_ICON = ['..#.........','..#.........','..#....##...','..#....##...','.##########.','#..........#',
+  '#.########.#','#.#......#.#','#.#......#.#','#.########.#','#..........#','#...####...#','#..#.##.#..#',
+  '#...####...#','#..........#','#.##.##.##.#','#..........#','#.##.##.##.#','#..........#','#.##.##.##.#',
+  '#..........#','#.##.##.##.#','#..........#','.##########.'];
+
+const LCD = (() => {
+  const W = 132, H = 64, S = 4, P = 10, cv = $('lcd'), cx = cv.getContext('2d');
+  cv.width = W*S + 2*P; cv.height = H*S + 2*P;
+  const buf = new Uint8Array(W*H);
+  let ink = 1, light = true, timer = null, screen = () => {}, frame = 0;
+  const px = (x, y) => { if(x >= 0 && x < W && y >= 0 && y < H) buf[y*W + x] = ink; };
+  const hline = (x, y, w) => { for(let i=0; i<w; i++) px(x+i, y); };
+  const vline = (x, y, h) => { for(let j=0; j<h; j++) px(x, y+j); };
+  const rect = (x, y, w, h, fill) => { for(let j=0; j<h; j++) for(let i=0; i<w; i++) if(fill || !j || j === h-1 || !i || i === w-1) px(x+i, y+j); };
+  const adv = (ch, s, bold) => (NARROW.includes(ch) ? 3 : 6)*s + (bold ? 1 : 0);
+  function text(str, x, y, s=1, bold=false){
+    for(const ch of String(str)){
+      const g = FONT[ch] || FONT[ch.toUpperCase()] || FONT['?'], sh = NARROW.includes(ch) ? 1 : 0;
+      for(let r=0; r<7; r++){
+        const bits = parseInt(g.substr(2*r, 2), 16);
+        for(let c=0; c<5; c++) if(bits & (16 >> c))
+          for(let a=0; a<s+(bold ? 1 : 0); a++) for(let b=0; b<s; b++) px(x + (c-sh)*s + a, y + r*s + b);
+      }
+      x += adv(ch, s, bold);
+    }
+    return x;
+  }
+  const textW = (str, s=1, bold=false) => [...String(str)].reduce((w, ch) => w + adv(ch, s, bold), 0) - s;
+  const center = (str, y, s=1, bold=false) => text(str, Math.round((W - textW(str, s, bold))/2), y, s, bold);
+  const fit = (str, w, s=1, bold=false) => { str = String(str); while(str && textW(str, s, bold) > w) str = str.slice(0, -1); return str; };
+  function title(str, right=''){
+    const rw = right ? textW(right) + 4 : 0;
+    text(fit(str, W - 4 - rw, 1, true), 2, 1, 1, true);
+    if(right) text(right, W - rw + 2, 1);
+    hline(0, 10, W);
+  }
+  function inverse(str, x, y){ rect(x, y, textW(str) + 5, 10); text(str, x+3, y+2); return x + textW(str) + 8; }
+  function bitmap(rows, x, y){ rows.forEach((r, j) => { for(let i=0; i<r.length; i++) if(r[i] === '#') px(x+i, y+j); }); }
+  function computer(x, y){
+    rect(x+3, y, 24, 17);
+    for(let j=2; j<15; j++) for(let i=5; i<25; i++) if((i + j) % 3 === 0 && i - 5 > j - 1) px(x+i, y+j);
+    rect(x+12, y+17, 6, 2, true);
+    hline(x+5, y+19, 22); hline(x, y+24, 32);
+    for(let j=0; j<6; j++){ px(x+5-j, y+19+j); px(x+26+j, y+19+j); }
+    for(let j=2; j<5; j++) for(let i=x+6-j; i<x+26+j; i+=2) px(i + (j % 2), y+19+j);
+  }
+  function chevron(x, y, solid, left){
+    for(let j=0; j<11; j++){ let d = j <= 5 ? j : 10-j; if(left) d = 5-d; for(let k=0; k<5; k++) if(solid || (x+d+k+y+j) % 2 === 0) px(x+d+k, y+j); }
+  }
+  function cloneScene(solidCount, toRadio=false){
+    bitmap(RADIO_ICON, 12, 16);
+    for(let i=0; i<3; i++) chevron(40 + 11*i, 22, toRadio ? 2-i < solidCount : i < solidCount, toRadio);
+    computer(86, 15);
+  }
+  function bar(p){
+    rect(6, 50, 120, 7);
+    rect(7, 51, Math.round(118*Math.max(0, Math.min(1, p))), 5, true);
+    for(let k=1; k<4; k++) vline(6 + 30*k, 48, 11);
+  }
+  function paint(){
+    const g = cx.createRadialGradient(cv.width/2, cv.height/2, 30, cv.width/2, cv.height/2, cv.width*0.65);
+    if(light){ g.addColorStop(0,'#ffc552'); g.addColorStop(1,'#f0931a'); } else { g.addColorStop(0,'#b5b89a'); g.addColorStop(1,'#8c907a'); }
+    cx.fillStyle = g; cx.fillRect(0, 0, cv.width, cv.height);
+    const rgb = light ? '62,32,4' : '30,34,24';
+    for(const [on, a] of [[0,.07],[1,.9]]){
+      cx.fillStyle = `rgba(${rgb},${a})`;
+      for(let y=0; y<H; y++) for(let x=0; x<W; x++) if(buf[y*W+x] === on) cx.fillRect(P + x*S, P + y*S, S-1, S-1);
+    }
+  }
+  function draw(){ buf.fill(0); ink = 1; screen(frame); paint(); }
+  function set(fn, label, animate=false){
+    clearInterval(timer); timer = null; screen = fn; frame = 0; cv.setAttribute('aria-label', 'Radio display: ' + label);
+    draw();
+    if(animate && !reduced) timer = setInterval(() => { frame++; draw(); }, 260);
+  }
+  cv.addEventListener('click', () => { light = !light; draw(); });
+  cv.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); light = !light; draw(); } });
+
+  const freqStr = hz => { let s = (hz/1e6).toFixed(6); while(s.endsWith('0') && s.length - s.indexOf('.') > 4) s = s.slice(0, -1); return s; };
+  return {
+    freqStr,
+    idle(msg){ set(() => { title('IC-RX7'); cloneScene(0); center(msg, 52, 1, true); }, 'IC-RX7, '+msg); },
+    clone(getP, toRadio=false){ const t = toRadio ? 'CLONE IN' : 'CLONE OUT';
+      set(f => { title(t); const p = getP(); cloneScene(p >= 1 || reduced ? 3 : f % 4, toRadio); bar(p); }, t + ' in progress', true); },
+    end(toRadio=false, restart=false){ const t = toRadio ? 'CLONE IN' : 'CLONE OUT';
+      const boxAt = (s, y) => inverse(s, Math.round((W - textW(s) - 4)/2), y);
+      set(f => { title(t); cloneScene(3, toRadio);
+        if(restart && !reduced && Math.floor(f/6) % 2) { center('TURN RADIO', 44, 1, true); center('OFF AND ON', 54, 1, true); }
+        else { boxAt('CLONE END', 45); if(restart && reduced) center('TURN RADIO OFF/ON', 57); }
+      }, 'Clone end' + (restart ? '. Turn the radio off and on again.' : ''), restart); },
+    error(toRadio=false){ set(() => { title(toRadio ? 'CLONE IN' : 'CLONE OUT'); cloneScene(0, toRadio); const w = textW('CLONE ERROR') + 4; inverse('CLONE ERROR', Math.round((W-w)/2), 49); }, 'Clone error'); },
+    info(t, big, sub, foot=''){ set(() => { title(t); center(fit(big, W-4, 2), 16, 2); center(fit(sub, W-4), 36); if(foot) center(fit(foot, W-4), 50); },
+      `${t}: ${big} ${sub} ${foot}`); },
+    channel(c, gname){
+      const tk = [c.mode, c.ts];
+      if(c.dup) tk.push(c.dup);
+      if(c.tone === 'TSQL') tk.push('T' + Number(c.ctcss).toFixed(1));
+      if(c.tone === 'DTCS') tk.push('D' + c.dtcs + (c.pol === 'Reverse' ? 'R' : ''));
+      if(c.scan) tk.push(c.scan.toUpperCase());
+      if(c.att) tk.push('ATT'); if(c.prio) tk.push('PRIO'); if(c.vsc) tk.push('VSC'); if(c.beep) tk.push('BEEP');
+      set(() => {
+        title(gname, c.ch);
+        center(freqStr(c.freq), 14, 2);
+        center(fit(c.name || '', W-4), 33);
+        let x = 2, y = 43;
+        for(const t of tk){ if(x + textW(t) + 5 > W){ x = 2; y += 11; } if(y > 54) break; x = inverse(t, x, y); }
+      }, `${gname} channel ${c.ch}, ${freqStr(c.freq)} MHz, ${c.name}, ${tk.join(' ')}`);
+    },
+    busy: false,
+  };
+})();
+
+// ====================================================================================
+// Decoder
+// ====================================================================================
+function decode(u8, base){
+  const u32 = o => u8[o]*16777216 + (u8[o+1]<<16) + (u8[o+2]<<8) + u8[o+3];
+  const u16 = o => (u8[o]<<8) | u8[o+1];
+  const txt = (o, n=16) => String.fromCharCode(...u8.subarray(o, o+n)).replace(/[^\x20-\x7e]/g,' ').trimEnd();
+  const bitOf = (m, b, i) => (m[b + (i>>3)] >> (i&7)) & 1;
+  const bit = (b, i) => bitOf(u8, b, i);
+  const same = (o, n) => { for(let k=0; k<n; k++) if(u8[o+k] !== base[o+k]) return false; return true; };
+  const record = o => {
+    const f = u8.subarray(o+8, o+14);
+    return {freq:u32(o), offset:u32(o+4), raw:hex(u8.subarray(o,o+14)),
+      mode:MODES[f[0]>>6], dup:DUP[(f[0]>>4)&3], tone:TONES[(f[0]>>1)&7] ?? '?'+((f[0]>>1)&7), vsc:f[0]&1,
+      ctcss:CTCSS[f[1]] ?? '?', dtcs:pad3(DTCS[f[2]>>1] ?? '?'),
+      pol:f[5]&0x40 ? 'Reverse' : 'Normal', att:f[3]&4, prio:f[3]&2, beep:f[3]&1, ts:STEPS[(f[5]>>2)&15]};
+  };
+
+  // A channel's identity is its name slot: record and group numbers shift when channels,
+  // groups or categories are added or deleted, name slots never do.
+  const sameAt = (o, bo, n) => { for(let k=0; k<n; k++) if(u8[o+k] !== base[bo+k]) return false; return true; };
+  const btxt = (o, n=16) => String.fromCharCode(...base.subarray(o, o+n)).replace(/[^\x20-\x7e]/g,' ').trimEnd();
+  const bslot = new Map();
+  if(base) for(const e of entries(base)) bslot.set(e.slot, e);
+  const groups = new Map(), cats = new Map();
+  let channels = 0, changed = 0;
+  for(const e of entries(u8)){
+    const {rec, cat, g, slot} = e, b = bslot.get(slot);
+    if(!cats.has(cat)) cats.set(cat, {i:cat, name:txt(A.CAT + 16*cat), groups:[], orig:null});
+    if(!groups.has(g)){
+      const grp = {i:g, cat, name:txt(A.GRP + 16*g), chans:[], link:bit(A.GLINK,g), skip:bit(A.GSKIP,g), key:'', orig:null};
+      groups.set(g, grp); cats.get(cat).groups.push(grp);
+    }
+    const grp = groups.get(g);
+    if(b && grp.orig === null){ grp.orig = b.g; if(cats.get(cat).orig === null) cats.get(cat).orig = b.cat; }
+    const ch = Object.assign(record(14*rec), {rec, slot, g, ch:grp.chans.length+'-0', name:txt(A.CHN + 16*slot),
+      number:txt(A.NUM + 3*slot, 3).trim(), nskip:bit(A.NSKIP,slot), b: b || null, added:!!base && !b,
+      scan:bit(A.PSKIP,rec) ? 'PSkip' : bit(A.SSKIP,rec) ? 'Skip' : ''});
+    ch.changed = !!base && (!b || !(sameAt(14*rec, 14*b.rec, 14) && same(A.CHN + 16*slot, 16) && same(A.NUM + 3*slot, 3) &&
+      bit(A.NSKIP,slot) === bitOf(base,A.NSKIP,slot) && bit(A.SSKIP,rec) === bitOf(base,A.SSKIP,b.rec) && bit(A.PSKIP,rec) === bitOf(base,A.PSKIP,b.rec)));
+    grp.chans.push(ch);
+    channels++;
+  }
+  // a channel moved to another group counts as changed
+  for(const grp of groups.values()) for(const ch of grp.chans) if(ch.b && !ch.changed && ch.b.g !== grp.orig) ch.changed = true;
+  for(const grp of groups.values()) for(const ch of grp.chans) if(ch.changed) changed++;
+
+  // Direct keys: 2 bytes per key, "80 <group>"; slot 0 = key "1" (the only slot confirmed so far)
+  const keys = keysOf(u8), bkeys = base ? keysOf(base) : keys;
+  const other = [];
+  const note = (changed, what, name, key) => { if(changed) other.push({what, name, key}); return changed; };
+  for(const c of cats.values()){
+    c.changed = !!base && (c.orig === null || !sameAt(A.CAT + 16*c.i, A.CAT + 16*c.orig, 16));
+    note(c.changed, c.orig === null ? 'Added category' : 'Category', c.name, 'cat:'+c.i);
+  }
+  for(const grp of groups.values()){
+    grp.key = keys.get(grp.i) || '';
+    const og = grp.orig;
+    grp.changed = note(!!base && (og === null || !sameAt(A.GRP + 16*grp.i, A.GRP + 16*og, 16) || grp.link !== bitOf(base, A.GLINK, og) ||
+      grp.skip !== bitOf(base, A.GSKIP, og) || grp.key !== (bkeys.get(og) || '')), og === null ? 'Added group' : 'Group', grp.name, 'grp:'+grp.i);
+  }
+  // what was deleted (present in the original, gone now)
+  let deleted = 0;
+  if(base){
+    const slotsNow = new Set(), gNow = new Set(), cNow = new Set();
+    for(const grp of groups.values()){ for(const ch of grp.chans) slotsNow.add(ch.slot); if(grp.orig !== null) gNow.add(grp.orig); }
+    for(const c of cats.values()) if(c.orig !== null) cNow.add(c.orig);
+    const seenG = new Set(), seenC = new Set();
+    for(const e of bslot.values()){
+      if(!slotsNow.has(e.slot)){ deleted++; note(true, 'Deleted channel', `${btxt(A.CHN + 16*e.slot) || '(no name)'} · ${mhz(base[14*e.rec]*16777216 + (base[14*e.rec+1]<<16) + (base[14*e.rec+2]<<8) + base[14*e.rec+3])} MHz · ${btxt(A.GRP + 16*e.g)}`, null); }
+      if(!gNow.has(e.g) && !seenG.has(e.g)){ seenG.add(e.g); note(true, 'Deleted group', btxt(A.GRP + 16*e.g), null); }
+      if(!cNow.has(e.cat) && !seenC.has(e.cat)){ seenC.add(e.cat); note(true, 'Deleted category', btxt(A.CAT + 16*e.cat), null); }
+    }
+  }
+
+  const ps = [];
+  for(let i=0; i<25; i++){
+    const o = A.PS + 26*i, f = u16(o+24), name = txt(o+8);
+    ps.push({i, o, hi:u32(o), lo:u32(o+4), name, ts:STEPS[(f>>5)&15], mode:MODES[(f>>2)&3], att:f&1,
+      changed:note(!!base && !same(o, 26), 'Program Search bank', i+': '+name, 'ps:'+i)});
+  }
+  const links = [];
+  for(let i=0; i<10; i++){
+    const o = A.PSLM + 4*i, m = (u8[o] | (u8[o+1]<<8) | (u8[o+2]<<16) | (u8[o+3]<<24)) >>> 0, name = txt(A.PSLN + 16*i);
+    links.push({i, name, banks:ps.filter(b => (m >>> b.i) & 1),
+      changed:note(!!base && !(same(o, 4) && same(A.PSLN + 16*i, 16)), 'Program Search Link', i+': '+name, 'psl:'+i)});
+  }
+
+  const bands = [];
+  for(let i=0; i<20; i++){
+    const o = A.BS + 1119*i, nps = u8[o+1117], nch = u8[o+1118], name = txt(o);
+    const bnps = base ? base[o+1117] : nps, bnch = base ? base[o+1118] : nch;
+    if(!nps && !nch){
+      if(base && (bnps || bnch)) note(true, 'Deleted or moved Basic Search band', btxt(o), null);
+      continue;
+    }
+    const ranges = [], chans = [];
+    // entries compare by content, so deleting one does not mark everything after it as changed
+    const pool = (m, at, size, n) => { const s = new Map(); for(let k=0; k<n; k++){ const h = hex(m.subarray(o+at+size*k, o+at+size*(k+1))); s.set(h, (s.get(h) || 0) + 1); } return s; };
+    const rp = base ? pool(base, 17, 10, Math.min(bnps,20)) : null, cp = base ? pool(base, 217, 9, Math.min(bnch,100)) : null;
+    const take = (p, e, size) => { if(!p) return false; const h = hex(u8.subarray(e, e+size)), c = p.get(h); if(c){ p.set(h, c-1); return false; } return true; };
+    for(let k=0; k<Math.min(nps,20); k++){
+      const e = o + 17 + 10*k, f = u16(e+8);
+      ranges.push({k, hi:u32(e), lo:u32(e+4), ts:STEPS[(f>>6)&15], mode:MODES[(f>>4)&3],
+        changed:note(take(rp, e, 10), 'Basic Search range', `${name} range ${k}`, `bsr:${i}:${k}`)});
+    }
+    for(let k=0; k<Math.min(nch,100); k++){
+      const e = o + 217 + 9*k;
+      chans.push({k, freq:u32(e), name:txt(e+4,4), mode:MODES[(u8[e+8]>>3)&3],
+        changed:note(take(cp, e, 9), 'Basic Search channel', `${name} CH ${k}`, `bsc:${i}:${k}`)});
+    }
+    if(base){
+      const left = p => [...p.values()].reduce((a, b) => a + b, 0);
+      if(left(rp)) note(true, 'Deleted search range' + (left(rp) > 1 ? 's' : ''), `${left(rp)} from ${name}`, null);
+      if(left(cp)) note(true, 'Deleted search channel' + (left(cp) > 1 ? 's' : ''), `${left(cp)} from ${name}`, null);
+    }
+    const counts = !!base && (nps !== bnps || nch !== bnch);
+    bands.push({i, name, ranges, chans, changed:note(!!base && (!same(o, 17) || counts),
+      base && !bnps && !bnch ? 'Added Basic Search band' : counts ? 'Basic Search band (entries added or removed)' : 'Basic Search band', name, 'bsn:'+i)});
+  }
+
+  // Auto Write: CS-RX7 shows CH 0 = the last slot; assumed to grow downwards (needs more entries to confirm)
+  const aw = [];
+  for(let s=199; s>=0; s--){
+    const r = record(A.AW + 14*s);
+    if(r.freq === 145000000 && r.raw.endsWith('00 08 00 00 72 24')) continue;
+    aw.push(Object.assign(r, {ch:aw.length}));
+  }
+
+  const vfo = [];
+  for(let i=0; i<12; i++) vfo.push(record(A.VFO + 16*i));
+
+  const common = COMMON.map(([title, rows]) => [title, rows.map(([off, label, options, ok]) => {
+    const get = m => off === 'fm' ? (m[A.COMMON+0x23] >> 7) & 1 : m[A.COMMON+off];
+    const v = get(u8);
+    return {off, label, options, ok, v, text:(options.find(o => o[0] === v) || [0,'?'+v])[1], changed:!!base && get(base) !== v};
+  })]);
+  const settingsChanged = !!base && !(same(A.COMMON, 64) && same(A.COMMENT, 16));
+
+  return {cats:[...cats.values()].sort((a,b) => a.i-b.i), groups, channels, changed, deleted, settingsChanged,
+    other, otherCount:other.length + (settingsChanged ? 1 : 0),
+    ps, links, bands, aw, vfo, common, comment:txt(A.COMMENT), commentChanged:!!base && !same(A.COMMENT, 16)};
+}
+
+// ====================================================================================
+// Writers (all edits go into img; orig keeps what was read or opened)
+// ====================================================================================
+let img = null, orig = null, data = null, imgInfo = '', current = 'summary', sel = null, edKey = null;
+const put = {
+  u32(o, v){ img[o] = (v>>>24)&255; img[o+1] = (v>>>16)&255; img[o+2] = (v>>>8)&255; img[o+3] = v&255; },
+  bits(o, mask, v){ img[o] = (img[o] & ~mask) | (v & mask); },
+  str(o, n, s){ for(let i=0; i<n; i++) img[o+i] = i < s.length ? s.charCodeAt(i) : 0x20; },
+  flag(b, i, on){ const o = b + (i>>3), m = 1 << (i&7); img[o] = on ? img[o] | m : img[o] & ~m; },
+  bits16(o, mask, v){ const y = ((((img[o]<<8) | img[o+1]) & ~mask) | (v & mask)) & 0xFFFF; img[o] = y >> 8; img[o+1] = y & 255; },
+};
+function copyFromOrig(o, n){ img.set(orig.subarray(o, o+n), o); }
+function copyFlag(b, i){ put.flag(b, i, (orig[b + (i>>3)] >> (i&7)) & 1); }
+
+// ====================================================================================
+// Structure. Radio and CS-RX7 both keep the used channels as a compact list: record i is the
+// i-th channel in display order, sorted by category then group, with group and category
+// numbers running 0, 1, 2... in that order. Names live in a sparse pool of 1600 slots with a
+// free bitmap. Adding or deleting rewrites the list in that same form.
+// ====================================================================================
+const bitAt = (m, b, i) => (m[b + (i>>3)] >> (i&7)) & 1;
+const BLANK_REC = [0x08,0xA4,0x86,0x40,0x00,0x09,0x27,0xC0,0x00,0x08,0x00,0x00,0x72,0x24];   // CS-RX7's empty record, 145.000 MHz
+function linkOf(m, rec){
+  const L = A.LINK + 4*rec;
+  if(m[L] === 255 && m[L+1] === 255 && m[L+2] === 255 && m[L+3] === 255) return null;
+  return {cat:m[L], g:((m[L+1]<<8) | m[L+2]) >> 5, slot:(((m[L+2]&0x1F)<<8) | m[L+3]) >> 2};
+}
+function entries(m=img){
+  const out = [];
+  for(let i=0; i<1600; i++){
+    const rec = (m[A.ORDER + 2*i]<<8) | m[A.ORDER + 2*i + 1];
+    if(rec === 0xFFFF) break;
+    const l = linkOf(m, rec); if(!l) continue;
+    out.push(Object.assign(l, {rec, raw:m.slice(14*rec, 14*rec + 14), sskip:bitAt(m, A.SSKIP, rec), pskip:bitAt(m, A.PSKIP, rec)}));
+  }
+  return out;
+}
+function keysOf(m){ const r = new Map(); for(let k=0; k<10; k++){ const o = A.DKEY + 2*k; if(m[o] !== 255) r.set(m[o+1], String((k+1)%10)); } return r; }
+
+// Renumber groups and categories in list order, move their names, Link/Skip bits and direct
+// keys along, then write the list. New groups/categories carry negative temporary numbers
+// with their names in newNames / newCats.
+function writeList(list, newNames={}, newCats={}){
+  const old = entries();
+  const oldG = old.reduce((n, e) => Math.max(n, e.g + 1), 0), oldC = old.reduce((n, e) => Math.max(n, e.cat + 1), 0);
+  const gmap = new Map(), cmap = new Map();
+  for(const e of list){
+    if(!cmap.has(e.cat)) cmap.set(e.cat, cmap.size);
+    if(!gmap.has(e.g)) gmap.set(e.g, gmap.size);
+  }
+  if(cmap.size > 26) throw new Error('The radio holds at most 26 categories.');
+  // groups
+  const gnames = img.slice(A.GRP, A.GRP + 16*Math.max(oldG, gmap.size)), lk = [], sk = [];
+  for(let g=0; g<oldG; g++){ lk[g] = bitAt(img, A.GLINK, g); sk[g] = bitAt(img, A.GSKIP, g); }
+  for(const [g, n] of gmap){
+    if(g >= 0){ img.set(gnames.subarray(16*g, 16*g + 16), A.GRP + 16*n); put.flag(A.GLINK, n, lk[g]); put.flag(A.GSKIP, n, sk[g]); }
+    else { put.str(A.GRP + 16*n, 16, newNames[g] || 'Group'); put.flag(A.GLINK, n, 1); put.flag(A.GSKIP, n, 0); }
+  }
+  for(let n=gmap.size; n<oldG; n++){ put.flag(A.GLINK, n, 1); put.flag(A.GSKIP, n, 1); }   // unused groups read as set
+  for(let k=0; k<10; k++){
+    const o = A.DKEY + 2*k; if(img[o] === 255) continue;
+    const n = gmap.get(img[o+1]);
+    if(n === undefined){ img[o] = 255; img[o+1] = 255; } else img[o+1] = n;
+  }
+  // categories
+  const cnames = img.slice(A.CAT, A.CAT + 16*26);
+  for(const [c, n] of cmap){
+    if(c >= 0) img.set(cnames.subarray(16*c, 16*c + 16), A.CAT + 16*n);
+    else put.str(A.CAT + 16*n, 16, newCats[c] || 'Category');
+  }
+  // records
+  const blank = linkOf(img, 1599) ? BLANK_REC : Array.from(img.subarray(14*1599, 14*1600));
+  list.forEach((e, i) => {
+    img.set(e.raw, 14*i);
+    const v = (gmap.get(e.g) << 13) | (e.slot << 2), L = A.LINK + 4*i;
+    img[L] = cmap.get(e.cat); img[L+1] = (v>>>16) & 255; img[L+2] = (v>>>8) & 255; img[L+3] = v & 255;
+    img[A.ORDER + 2*i] = i >> 8; img[A.ORDER + 2*i + 1] = i & 255;
+    put.flag(A.RECFREE, i, 0); put.flag(A.SSKIP, i, e.sskip); put.flag(A.PSKIP, i, e.pskip);
+  });
+  for(let i=list.length; i<1600; i++){
+    if(i < old.length) img.set(blank, 14*i);
+    img.fill(255, A.LINK + 4*i, A.LINK + 4*i + 4); img[A.ORDER + 2*i] = 255; img[A.ORDER + 2*i + 1] = 255;
+    put.flag(A.RECFREE, i, 1); put.flag(A.SSKIP, i, 0); put.flag(A.PSKIP, i, 0);
+  }
+  return {gmap, cmap};
+}
+function freeSlot(){ for(let s=0; s<1600; s++) if(bitAt(img, A.NAMEFREE, s)) return s; return -1; }
+function claimSlot(s, name='', number='', nskip=0){ put.flag(A.NAMEFREE, s, 0); put.str(A.CHN + 16*s, 16, name); put.str(A.NUM + 3*s, 3, number); put.flag(A.NSKIP, s, nskip); }
+function releaseSlot(s){ put.flag(A.NAMEFREE, s, 1); put.str(A.CHN + 16*s, 16, ''); put.str(A.NUM + 3*s, 3, ''); put.flag(A.NSKIP, s, 1); }
+const nameAt = s => String.fromCharCode(...img.subarray(A.CHN + 16*s, A.CHN + 16*s + 16)).trimEnd();
+const numAt = s => String.fromCharCode(...img.subarray(A.NUM + 3*s, A.NUM + 3*s + 3)).replace(/[^\x20-\x7e]/g, ' ').trimEnd();
+
+const ops = {
+  // new channel after list position `after` (or at the end of group g): a copy of that channel,
+  // or of the group's last channel, without its name unless `dup`
+  addChannel(g, after=null, dup=false){
+    const list = entries();
+    if(list.length >= 1600) throw new Error('All 1600 memory channels are in use.');
+    const s = freeSlot(); if(s < 0) throw new Error('No free name slot.');
+    let at = after;
+    if(at === null) list.forEach((e, i) => { if(e.g === g) at = i; });
+    const ref = list[at];
+    claimSlot(s, dup ? nameAt(ref.slot) : '', dup ? numAt(ref.slot) : '', dup ? bitAt(img, A.NSKIP, ref.slot) : 0);
+    list.splice(at + 1, 0, {cat:ref.cat, g:ref.g, slot:s, raw:ref.raw.slice(), sskip:dup ? ref.sskip : 0, pskip:dup ? ref.pskip : 0});
+    writeList(list);
+    return at + 1;
+  },
+  deleteChannels(test){
+    const list = entries(), keep = [];
+    for(const e of list){ if(test(e)) releaseSlot(e.slot); else keep.push(e); }
+    if(!keep.length) throw new Error('The radio needs at least one memory channel.');
+    writeList(keep);
+    return list.length - keep.length;
+  },
+  move(pos, delta){   // within its group
+    const list = entries(), j = pos + delta;
+    if(!list[j] || list[j].g !== list[pos].g) return pos;
+    [list[pos], list[j]] = [list[j], list[pos]];
+    writeList(list);
+    return j;
+  },
+  toGroup(pos, g){   // to the end of another group
+    const list = entries(), [e] = list.splice(pos, 1);
+    let at = -1; list.forEach((x, i) => { if(x.g === g) at = i; });
+    if(at < 0) throw new Error('No such group.');
+    e.g = g; e.cat = list[at].cat;
+    list.splice(at + 1, 0, e);
+    const {gmap} = writeList(list);
+    return entries().findIndex(x => x.slot === e.slot);
+  },
+  addGroup(cat, name){   // a group needs a channel: it starts with one blank channel
+    const list = entries();
+    if(list.length >= 1600) throw new Error('All 1600 memory channels are in use.');
+    const s = freeSlot(); if(s < 0) throw new Error('No free name slot.');
+    let at = -1; list.forEach((e, i) => { if(e.cat === cat) at = i; });
+    claimSlot(s);
+    list.splice(at + 1, 0, {cat, g:-1, slot:s, raw:Uint8Array.from(BLANK_REC), sskip:0, pskip:0});
+    const {gmap} = writeList(list, {[-1]:name});
+    return gmap.get(-1);
+  },
+  addCategory(name, gname){
+    const list = entries();
+    if(list.length >= 1600) throw new Error('All 1600 memory channels are in use.');
+    if(new Set(list.map(e => e.cat)).size >= 26) throw new Error('The radio holds at most 26 categories.');
+    const s = freeSlot(); if(s < 0) throw new Error('No free name slot.');
+    claimSlot(s);
+    list.push({cat:-1, g:-1, slot:s, raw:Uint8Array.from(BLANK_REC), sskip:0, pskip:0});
+    const {gmap, cmap} = writeList(list, {[-1]:gname}, {[-1]:name});
+    return {cat:cmap.get(-1), g:gmap.get(-1)};
+  },
+};
+
+// Basic Search: 20 bands x 1119 bytes, used bands first; per band up to 20 ranges (10 bytes at +17)
+// and 100 channels (9 bytes at +217), counts at +1117 / +1118. Both counts 0 = band unused.
+const BS = {
+  o: i => A.BS + 1119*i,
+  used(){ let n = 0; while(n < 20 && (img[BS.o(n) + 1117] || img[BS.o(n) + 1118])) n++; return n; },
+  add(i, kind){   // kind 'r' range or 'c' channel; copies the last entry
+    const o = BS.o(i), [cnt, max, at, size] = kind === 'r' ? [1117, 20, 17, 10] : [1118, 100, 217, 9], n = img[o + cnt];
+    if(n >= max) throw new Error(`A band holds at most ${max} ${kind === 'r' ? 'search ranges' : 'channels'}.`);
+    if(n) img.copyWithin(o + at + size*n, o + at + size*(n-1), o + at + size*n);
+    else img.set(kind === 'r' ? [0x08,0xD2,0x4D,0x00, 0x08,0x95,0x44,0x00, 0x01,0x80] : [0x08,0xA4,0x86,0x40, 0x20,0x20,0x20,0x20, 0x00], o + at + size*n);   // 148-144 MHz FM 12.5k / 145.000 FM
+    img[o + cnt] = n + 1;
+    return n;
+  },
+  remove(i, kind, k){
+    const o = BS.o(i), [cnt, at, size] = kind === 'r' ? [1117, 17, 10] : [1118, 217, 9], n = img[o + cnt];
+    if(img[o + 1117] + img[o + 1118] <= 1) throw new Error('This is the band\'s last entry: delete the band instead.');
+    img.copyWithin(o + at + size*k, o + at + size*(k+1), o + at + size*n);
+    img[o + cnt] = n - 1;
+  },
+  addBand(name){
+    const n = BS.used(); if(n >= 20) throw new Error('All 20 Basic Search bands are in use.');
+    const o = BS.o(n);
+    put.str(o, 16, name); img[o+16] = 0; img[o+1117] = 0; img[o+1118] = 0;
+    BS.add(n, 'c');
+    return n;
+  },
+  removeBand(i){
+    const n = BS.used();
+    img.copyWithin(BS.o(i), BS.o(i+1), BS.o(n));
+    img[BS.o(n-1) + 1117] = 0; img[BS.o(n-1) + 1118] = 0;
+  },
+};
+
+// Checks the image is in the form the radio itself produces before anything is written to it.
+function checkImage(m){
+  const bad = [], good = [];
+  const ok = (cond, yes, no) => (cond ? good : bad).push(cond ? yes : no);
+  ok(m.length === IMAGE_SIZE, 'Image is the full 116,800 bytes', `Image is ${m.length} bytes, expected ${IMAGE_SIZE}`);
+  ok(String.fromCharCode(...m.subarray(0x1C830, 0x1C840)) === 'IcomCloneFormat3', 'Format marker "IcomCloneFormat3" present', 'Format marker missing at 0x1C830');
+  const list = entries(m), n = list.length;
+  ok(n > 0 && list.every((e, i) => e.rec === i), `${n} channels stored in display order`, 'Channel records are not in display order');
+  let linked = 0; for(let r=0; r<1600; r++) if(linkOf(m, r)) linked++;
+  ok(linked === n, 'Every linked record is in the display order', `${linked} linked records but ${n} in the display order`);
+  let freeOk = true; for(let r=0; r<1600; r++) if(bitAt(m, A.RECFREE, r) !== (r < n ? 0 : 1)) freeOk = false;
+  ok(freeOk, 'Free-record bitmap matches', 'Free-record bitmap does not match the channel list');
+  const slots = new Set(list.map(e => e.slot));
+  let nfOk = slots.size === n && [...slots].every(s => s < 1600);
+  for(let s=0; s<1600 && nfOk; s++) if(bitAt(m, A.NAMEFREE, s) !== (slots.has(s) ? 0 : 1)) nfOk = false;
+  ok(nfOk, 'Name slots unique and free-slot bitmap matches', 'Name slots are shared or the free-slot bitmap does not match');
+  let order = true, pg = -1, pc = -1; const gcat = new Map();
+  for(const e of list){
+    if(e.cat < pc || (e.cat === pc && e.g < pg) || e.cat > pc + 1 || (e.g !== pg && e.g !== pg + 1)) order = false;
+    if(gcat.has(e.g) && gcat.get(e.g) !== e.cat) order = false;
+    gcat.set(e.g, e.cat); pg = e.g; pc = e.cat;
+  }
+  ok(order && list[0] && list[0].cat === 0 && list[0].g === 0, 'Categories and groups numbered in order', 'Categories or groups are out of order or have gaps');
+  const badF = list.filter(e => { const f = e.raw[0]*16777216 + (e.raw[1]<<16) + (e.raw[2]<<8) + e.raw[3]; return !(f >= 150000 && f <= 1300000000); }).length;
+  ok(!badF, 'All frequencies within 0.150 to 1300 MHz', `${badF} channel(s) have a frequency outside 0.150 to 1300 MHz`);
+  const gN = gcat.size; let keyOk = true;
+  for(let k=0; k<10; k++){ const o = A.DKEY + 2*k; if(m[o] !== 255 && (m[o] !== 0x80 || m[o+1] >= gN)) keyOk = false; }
+  ok(keyOk, 'Direct keys point at existing groups', 'A direct key points at a group that does not exist');
+  let bsOk = true, seenEmpty = false;
+  for(let i=0; i<20; i++){
+    const o = A.BS + 1119*i, a = m[o+1117], b = m[o+1118];
+    if(a > 20 || b > 100) bsOk = false;
+    if(!a && !b) seenEmpty = true; else if(seenEmpty) bsOk = false;
+  }
+  ok(bsOk, 'Basic Search bands and counts valid', 'Basic Search has a gap between bands or an impossible count');
+  return {bad, good};
+}
+
+// ====================================================================================
+// Rendering
+// ====================================================================================
+function table(cols, rows, attr){
+  return '<div class="scroll"><table><thead><tr>' + cols.map(c => `<th class="${c[2]||''}">${esc(c[0])}</th>`).join('') +
+    '</tr></thead><tbody>' + rows.map(r => `<tr ${attr ? attr(r) : ''}>` + cols.map(c => {
+      const v = typeof c[1] === 'function' ? c[1](r) : r[c[1]];
+      return `<td class="${c[2]||''}">${esc(v ?? '')}</td>`;
+    }).join('') + '</tr>').join('') + '</tbody></table></div>';
+}
+const chAttr = r => `data-rec="${r.rec}" tabindex="0" class="click${r.changed ? ' chg' : ''}${sel === r.rec ? ' sel' : ''}" title="${r.changed ? 'Changed. ' : ''}Click to edit"`;
+const edAttr = (key, changed) => `data-edit="${esc(key)}" tabindex="0" class="click${changed ? ' chg' : ''}${edKey === key ? ' sel' : ''}" title="${changed ? 'Changed. ' : ''}Click to edit"`;
+const edBtn = (key, label) => `<button type="button" class="ghost" data-edit="${esc(key)}">${esc(label)}</button>`;
+const opBtn = (op, label, danger=false) => `<button type="button" class="${danger ? 'danger' : 'ghost'}" data-op="${esc(op)}">${esc(label)}</button>`;
+const btnRow = (...b) => `<div class="btnrow">${b.join('')}</div>`;
+const onCol = (label, fn, word='ON') => [label, r => fn(r) ? word : '', 'on'];
+const CH_COLS = [
+  ['CH','ch','dim'], ['Name','name','name'], ['Number','number'], onCol('Skip', r => r.nskip, 'Skip'),
+  ['Frequency', r => mhz(r.freq), 'num'], ['DUP','dup'], ['Offset', r => r.dup ? mhz(r.offset) : '', 'num'],
+  ['TS','ts'], ['Mode','mode'], onCol('ATT', r => r.att), ['Scan skip','scan','on'], onCol('PRIO', r => r.prio),
+  onCol('Stop beep', r => r.beep), ['Tone','tone'], ['TSQL', r => r.tone === 'TSQL' ? r.ctcss.toFixed(1) : '', 'num'],
+  ['DTCS', r => r.tone === 'DTCS' ? r.dtcs : ''], ['Polarity', r => r.tone === 'DTCS' ? r.pol : ''], onCol('VSC', r => r.vsc)];
+const PS_COLS = [['No.','i','dim'], ['Name','name','name'], ['Freq low', r => mhz(r.lo), 'num'], ['Freq high', r => mhz(r.hi), 'num'],
+  ['TS','ts'], ['Mode','mode'], ['ATT', r => r.att ? 'ON' : 'OFF']];
+
+const views = {
+  summary(){
+    const d = data;
+    const used = d.cats.map(c => `<div class="card"><h3>${esc(c.name)}</h3><div class="big">${c.groups.reduce((n,g) => n+g.chans.length, 0)}</div>
+      <div class="meta">channels in ${c.groups.length} group${c.groups.length>1?'s':''}</div>
+      ${c.groups.map(g => `<span class="pill">${esc(g.name)} ${g.chans.length}</span>`).join('')}</div>`).join('');
+    return `<h2>${d.channels} memory channels</h2><p class="meta">${esc(imgInfo)} · ${1600-d.channels} free · comment "${esc(d.comment)}"</p>
+      ${btnRow(opBtn('addcat', 'Add category'), opBtn('addband', 'Add Basic Search band'))}
+      <div class="cards">${used}
+      <div class="card"><h3>Program Search</h3><div class="big">25</div><div class="meta">banks, ${d.links.length} links</div></div>
+      <div class="card"><h3>Basic Search</h3><div class="big">${d.bands.length}</div><div class="meta">bands, ${d.bands.reduce((n,b) => n+b.chans.length, 0)} channels</div></div>
+      <div class="card"><h3>Auto Write</h3><div class="big">${d.aw.length}</div><div class="meta">of 200 channels</div></div></div>`;
+  },
+  cat(i){
+    const c = data.cats.find(c => c.i == i);
+    const nch = c.groups.reduce((n, g) => n + g.chans.length, 0);
+    return `<h2>${esc(c.name)}</h2><p class="meta">Category · ${c.groups.length} groups · click a group to edit it</p>` +
+      btnRow(edBtn('cat:'+c.i, 'Rename category'), opBtn('addgrp:'+c.i, 'Add group'), opBtn('delcat:'+c.i, `Delete category and its ${nch} channel${nch === 1 ? '' : 's'}`, true)) +
+      table([['No.', g => c.groups.indexOf(g), 'dim'], ['Group','name','name'], ['Channels', g => g.chans.length, 'num'],
+        ['Direct key','key'], onCol('Link', g => g.link), onCol('Skip', g => g.skip, 'Skip')], c.groups, g => edAttr('grp:'+g.i, g.changed));
+  },
+  grp(i){
+    const g = data.groups.get(+i), c = data.cats.find(c => c.i === g.cat);
+    const attrs = [g.key && 'Direct key '+g.key, g.link && 'Link', g.skip && 'Skip'].filter(Boolean).join(' · ');
+    return `<h2>${esc(g.name)}</h2><p class="meta">${esc(c.name)} · ${g.chans.length} channels${attrs ? ' · '+esc(attrs) : ''} · click a row to edit</p>` +
+      btnRow(opBtn('addch:'+g.i, 'Add channel'), edBtn('grp:'+g.i, 'Edit group'),
+        opBtn('delgrp:'+g.i, `Delete group and its ${g.chans.length} channel${g.chans.length === 1 ? '' : 's'}`, true)) + table(CH_COLS, g.chans, chAttr);
+  },
+  ps(){ return `<h2>Program Search</h2><p class="meta">25 banks · click a bank to edit it</p>` + table(PS_COLS, data.ps, b => edAttr('ps:'+b.i, b.changed)); },
+  psl(i){
+    if(i === undefined) return `<h2>Program Search Link</h2><p class="meta">10 links · click a link to rename it or choose its banks</p>` +
+      table([['No.','i','dim'], ['Name','name','name'], ['Banks', l => l.banks.length, 'num'], ['Members', l => l.banks.map(b => b.name).join(', ')]],
+        data.links, l => edAttr('psl:'+l.i, l.changed));
+    const l = data.links[+i];
+    return `<h2>${esc(l.name)}</h2><p class="meta">Program Search Link ${l.i} · ${l.banks.length} banks</p>` + edBtn('psl:'+l.i, 'Edit link') +
+      table(PS_COLS, l.banks, b => edAttr('ps:'+b.i, b.changed));
+  },
+  aw(){
+    return `<h2>Auto Write CH</h2><p class="meta">${data.aw.length} of 200 used <span class="tag">ordering inferred from one entry</span></p>` +
+      (data.aw.length ? table(CH_COLS.filter(c => !['Name','Number','Skip','Scan skip','PRIO','Stop beep'].includes(c[0])), data.aw) : '<p>No entries.</p>');
+  },
+  bs(i){
+    const b = data.bands.find(b => b.i == i);
+    let h = `<h2>${esc(b.name)}</h2><p class="meta">Basic Search · ${b.ranges.length} search ranges · ${b.chans.length} channels · click a row to edit or delete it</p>` +
+      btnRow(edBtn('bsn:'+b.i, 'Rename band'), opBtn('addbsr:'+b.i, 'Add search range'), opBtn('addbsc:'+b.i, 'Add channel'), opBtn('delband:'+b.i, 'Delete band', true));
+    if(b.ranges.length) h += '<h3 style="margin:12px 0 8px">Program Search</h3>' + table([['No.','k','dim'],
+      ['Freq low', r => mhz(r.lo), 'num'], ['Freq high', r => mhz(r.hi), 'num'], ['TS','ts'], ['Mode','mode']], b.ranges, r => edAttr(`bsr:${b.i}:${r.k}`, r.changed));
+    if(b.chans.length) h += '<h3 style="margin:16px 0 8px">CH Search</h3>' + table([['CH','k','dim'],
+      ['Frequency', r => mhz(r.freq), 'num'], ['Name','name','name'], ['Mode','mode']], b.chans, r => edAttr(`bsc:${b.i}:${r.k}`, r.changed));
+    return h;
+  },
+  common(){
+    const sel = r => `<select data-set="${r.off}" aria-label="${esc(r.label)}">` +
+      (r.options.some(o => o[0] === r.v) ? '' : `<option value="${r.v}" selected>${esc(r.text)}</option>`) +
+      r.options.map(([v, l]) => `<option value="${v}"${v === r.v ? ' selected' : ''}>${esc(l)}</option>`).join('') + '</select>';
+    return `<h2>Common Setting</h2><p class="meta">Changes apply straight away; an orange edge marks a value that differs from the radio. Settings tagged <span class="tag">inferred</span> sit where expected but no test edit has moved them yet.</p><div class="cards">` +
+      data.common.map(([t, rows]) => `<div class="card"><h3>${esc(t)}</h3><dl class="set">` +
+        rows.map(r => `<dt>${esc(r.label)}${r.ok ? '' : '<span class="tag">inferred</span>'}</dt><dd class="${r.changed ? 'chgv' : ''}">${sel(r)}</dd>`).join('') +
+        '</dl></div>').join('') +
+      `<div class="card"><h3>Comment</h3><dl class="set"><dt>Comment (16 characters)</dt><dd class="${data.commentChanged ? 'chgv' : ''}">
+        <input type="text" data-comment maxlength="16" value="${esc(data.comment)}" aria-label="Comment"></dd></dl></div></div>`;
+  },
+  vfo(){
+    return `<h2>Band VFOs</h2><p class="meta">Last frequency used on each band; the last row is the current VFO</p>` +
+      table([['Band', r => data.vfo.indexOf(r), 'dim'], ['Frequency', r => mhz(r.freq), 'num'], ['DUP','dup'],
+        ['Offset', r => r.dup ? mhz(r.offset) : '', 'num'], ['TS','ts'], ['Mode','mode']], data.vfo);
+  },
+  changes(){
+    const rows = [];
+    for(const g of data.groups.values()) for(const c of g.chans) if(c.changed) rows.push(Object.assign({grp:g.name}, c));
+    const others = data.other.slice();
+    if(data.settingsChanged) others.push({what:'Common Setting', name:'one or more settings or the comment', key:'view:common'});
+    return `<h2>Changes</h2><p class="meta">Everything that differs from the radio or file. Save .icf to check it in CS-RX7.</p>` +
+      `<h3 style="margin:12px 0 8px">Memory channels (${rows.length})</h3>` +
+      (rows.length ? table([['Group','grp'], ...CH_COLS], rows, chAttr) : '<p class="meta">None.</p>') +
+      `<h3 style="margin:16px 0 8px">Groups, search and settings (${others.length})</h3>` +
+      (others.length ? table([['What','what'], ['Item','name','name']], others, r => r.key ? edAttr(r.key, true) : 'class="chg"') : '<p class="meta">None.</p>');
+  },
+  find(q){
+    const t = q.trim().toLowerCase(), hits = [];
+    for(const g of data.groups.values()) for(const c of g.chans)
+      if(c.name.toLowerCase().includes(t) || mhz(c.freq).includes(t)) hits.push(Object.assign({grp:g.name}, c));
+    return `<h2>${hits.length} match${hits.length === 1 ? '' : 'es'}</h2><p class="meta">for "${esc(q)}" in memory channels</p>` +
+      (hits.length ? table([['Group','grp'], ...CH_COLS], hits, chAttr) : '');
+  },
+};
+
+function treeHTML(){
+  const b = (view, label, n) => `<li><button data-view="${esc(view)}">${esc(label)}${n !== undefined ? ` <span class="n">${n}</span>` : ''}</button>`;
+  const d = data;
+  return '<ul>' + b('summary', 'Overview') + '</li>' +
+    (d.changed || d.otherCount ? b('changes', 'Changes', d.changed + d.otherCount) + '</li>' : '') +
+    '<li class="sec">Memory CH</li>' +
+    d.cats.map(c => b('cat:'+c.i, c.name, c.groups.reduce((n,g) => n+g.chans.length, 0)) +
+      '<ul>' + c.groups.map(g => b('grp:'+g.i, g.name, g.chans.length) + '</li>').join('') + '</ul></li>').join('') +
+    '<li class="sec">Search</li>' + b('ps', 'Program Search', 25) + '</li>' +
+    b('psl', 'Program Search Link', 10) + '<ul>' + d.links.map(l => b('psl:'+l.i, l.i+': '+l.name) + '</li>').join('') + '</ul></li>' +
+    b('aw', 'Auto Write CH', d.aw.length) + '</li>' +
+    '<li class="sec">Basic Search</li>' + d.bands.map(x => b('bs:'+x.i, x.name, x.ranges.length + x.chans.length) + '</li>').join('') +
+    '<li class="sec">Radio</li>' + b('common', 'Common Setting') + '</li>' + b('vfo', 'Band VFOs', 12) + '</li></ul>';
+}
+
+function markTree(){ for(const el of document.querySelectorAll('nav button')) el.setAttribute('aria-current', el.dataset.view === current); }
+
+function show(view, keepScroll=false){
+  if(!data) return;
+  if(!views[view.split(':')[0]]) view = 'summary';
+  const sc = document.querySelector('#view .scroll'), pos = [$('view').scrollTop, sc ? sc.scrollTop : 0, sc ? sc.scrollLeft : 0];
+  current = view;
+  const [k, arg] = view.split(/:(.*)/s);
+  let html;
+  try { html = views[k](arg); }
+  catch(e){ html = `<p class="warn">Could not show this section: ${esc(e.message)}</p>`; }
+  $('view').innerHTML = html;
+  const sc2 = document.querySelector('#view .scroll');
+  if(keepScroll){ $('view').scrollTop = pos[0]; if(sc2){ sc2.scrollTop = pos[1]; sc2.scrollLeft = pos[2]; } }
+  else $('view').scrollTop = 0;
+  markTree();
+  if(k !== 'find' && location.hash !== '#'+k) history.replaceState(null, '', '#'+k);
+  lcdForView();
+}
+
+function lcdForView(){
+  if(LCD.busy || !data) return;
+  if(sel !== null){ const pv = editorPreview(); if(pv) return LCD.channel(pv.c, pv.gname); }
+  if(edKey !== null && $('edForm')){ const spec = specFor(edKey); if(spec) return LCD.info(...spec.lcd(readGeneric(spec).v)); }
+  const [k, arg] = current.split(/:(.*)/s);
+  if(k === 'grp'){ const g = data.groups.get(+arg); return LCD.info(g.name, String(g.chans.length), 'CHANNELS', g.key ? 'DIRECT KEY ' + g.key : ''); }
+  if(k === 'bs'){ const b = data.bands.find(b => b.i == arg); return LCD.info('BASIC SEARCH', b.name, `${b.ranges.length} RANGES ${b.chans.length} CH`); }
+  if(k === 'ps' || k === 'psl') return LCD.info('PROGRAM SEARCH', '25', 'BANKS', '10 LINKS');
+  if(k === 'common') return LCD.info('SET MODE', data.comment || 'IC-RX7', 'COMMON SETTING');
+  LCD.info('MEMORY', String(data.channels), 'CHANNELS', data.changed ? data.changed + ' CHANGED' : (1600 - data.channels) + ' FREE');
+}
+
+function setImage(u8, info, remember=true, base=null){
+  let d;
+  try { d = decode(u8, base || u8); }
+  catch(e){ log('Decode error: '+e.message); $('status').innerHTML = '<span class="warn">Could not decode this image.</span>'; return; }
+  img = u8; orig = base || u8.slice(); data = d; imgInfo = info; sel = null; closeEditor(true);
+  $('tree').innerHTML = treeHTML();
+  $('btnSave').disabled = false; $('btnSaveIcf').disabled = false; $('q').disabled = false;
+  updateStatus();
+  const h = location.hash.slice(1);
+  show(['summary','ps','psl','aw','common','vfo','changes'].includes(h) ? h : 'summary');
+  if(remember) persist();
+}
+
+function persist(){
+  try { localStorage.setItem('rx7-last', JSON.stringify({info:imgInfo, b64:toB64(img), o64:toB64(orig)})); } catch(_){}
+}
+
+function refresh(){   // after an edit: re-decode, keep the view and scroll, save to this browser
+  data = decode(img, orig);
+  const treeScroll = $('tree').scrollTop;
+  $('tree').innerHTML = treeHTML(); $('tree').scrollTop = treeScroll;
+  show(current, true);
+  updateStatus();
+  persist();
+}
+
+function updateStatus(){
+  const conn = port ? '<b>Connected.</b> ' : 'Not connected. ';
+  let s = conn + (data ? `Showing ${esc(imgInfo)}: <b>${data.channels}</b> channels.` : 'No image loaded.');
+  const n = data ? data.changed + data.otherCount : 0;
+  if(n){
+    const parts = [];
+    if(data.changed) parts.push(`${data.changed} channel${data.changed === 1 ? '' : 's'}`);
+    if(data.deleted) parts.push(`${data.deleted} deleted`);
+    const no = data.other.length - data.deleted;
+    if(no) parts.push(`${no} other item${no === 1 ? '' : 's'}`);
+    if(data.settingsChanged) parts.push('settings');
+    s += ` <span class="chg">${parts.join(' + ')} changed</span>`;
+  }
+  $('status').innerHTML = s;
+  $('btnRevert').disabled = !n;
+  $('btnWrite').disabled = !(port && data && !LCD.busy);
+}
+
+// ====================================================================================
+// Channel editor
+// ====================================================================================
+function findChan(rec){ for(const g of data.groups.values()) for(const c of g.chans) if(c.rec === rec) return [c, g]; return []; }
+const opt = (list, cur) => list.map(([v, l]) => `<option value="${v}"${v == cur ? ' selected' : ''}>${esc(l)}</option>`).join('');
+
+function openEditor(rec, msg=''){
+  const [c, g] = findChan(rec); if(!c) return;
+  sel = rec; edKey = null;
+  const o = 14*rec, f0 = img[o+8], tone = (f0>>1)&7;
+  const toneOpts = [[0,'Off'],[2,'TSQL'],[5,'DTCS']]; if(!TONES.hasOwnProperty(tone)) toneOpts.push([tone,'?'+tone]);
+  const ed = $('editor');
+  ed.innerHTML = `<form id="edForm" novalidate>
+    <div class="edhead"><div><h2>Edit channel</h2><p class="meta">${esc(g.name)} · CH ${esc(c.ch)} · record ${rec}${c.changed ? ' · <b style="color:var(--accent)">changed</b>' : ''}</p></div>
+      <button type="button" class="ghost" id="edClose" aria-label="Close editor">Close</button></div>
+    <label>Name<input type="text" id="e_name" maxlength="16" value="${esc(c.name)}" autocomplete="off"></label>
+    <label>Group<select id="e_grp">${data.cats.map(ct => `<optgroup label="${esc(ct.name)}">${ct.groups.map(x => `<option value="${x.i}"${x.i === g.i ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+    <div class="two"><label>Frequency (MHz)<input type="text" id="e_freq" inputmode="decimal" value="${esc(mhz(c.freq))}" autocomplete="off"></label>
+      <label>TS<select id="e_ts">${opt(STEPS.slice(0,15).map((s,i) => [i,s]), (img[o+13]>>2)&15)}</select></label></div>
+    <div class="two"><label>Mode<select id="e_mode">${opt([[0,'FM'],[1,'WFM'],[2,'AM']], f0>>6)}</select></label>
+      <label>Number<input type="text" id="e_num" maxlength="3" value="${esc(c.number)}" autocomplete="off"></label></div>
+    <div class="two"><label>DUP<select id="e_dup">${opt([[0,'Off'],[1,'-DUP'],[2,'+DUP']], (f0>>4)&3)}</select></label>
+      <label>Offset (MHz)<input type="text" id="e_off" inputmode="decimal" value="${esc(mhz(c.offset))}" autocomplete="off"></label></div>
+    <div class="two"><label>Tone<select id="e_tone">${opt(toneOpts, tone)}</select></label>
+      <label>TSQL freq<select id="e_ctcss">${opt(CTCSS.map((v,i) => [i, v.toFixed(1)]), img[o+9])}</select></label></div>
+    <div class="two"><label>DTCS code<select id="e_dtcs">${opt(DTCS.map((v,i) => [i, pad3(v)]), img[o+10]>>1)}</select></label>
+      <label>DTCS polarity<select id="e_pol">${opt([[0,'Normal'],[1,'Reverse']], img[o+13]&0x40 ? 1 : 0)}</select></label></div>
+    <label>Scan skip<select id="e_scan">${opt([['','Off'],['Skip','Skip'],['PSkip','PSkip']], c.scan)}</select></label>
+    <fieldset class="checks"><legend>Options</legend>
+      <label><input type="checkbox" id="e_nskip"${c.nskip ? ' checked' : ''}> Skip</label>
+      <label><input type="checkbox" id="e_att"${c.att ? ' checked' : ''}> ATT</label>
+      <label><input type="checkbox" id="e_prio"${c.prio ? ' checked' : ''}> PRIO</label>
+      <label><input type="checkbox" id="e_beep"${c.beep ? ' checked' : ''}> Stop beep</label>
+      <label><input type="checkbox" id="e_vsc"${c.vsc ? ' checked' : ''}> VSC</label></fieldset>
+    <p id="edMsg" class="${msg ? 'ok' : ''}" role="status">${esc(msg)}</p>
+    <div class="hrow"><button type="submit" class="hot">Apply</button>
+      <button type="button" class="ghost" id="edUndo">Undo typing</button>
+      <button type="button" class="ghost" id="edRestore"${c.changed && !c.added ? '' : ' disabled'}>Restore original</button></div>
+    <div class="tools"><h3>Channel list</h3><div class="btnrow">
+      <button type="button" class="ghost" data-op="up"${g.chans[0] === c ? ' disabled' : ''}>Move up</button>
+      <button type="button" class="ghost" data-op="down"${g.chans[g.chans.length-1] === c ? ' disabled' : ''}>Move down</button>
+      <button type="button" class="ghost" data-op="dup">Duplicate</button>
+      <button type="button" class="danger" data-op="delch">Delete channel</button></div>
+      <p class="meta">${c.added ? 'New channel. ' : ''}Apply saves the fields above first; these buttons act on the channel as it is stored.${g.chans.length === 1 ? ' This is the group\'s only channel: deleting it deletes the group.' : ''}</p></div>
+  </form>`;
+  ed.hidden = false; $('app').classList.add('editing');
+  syncEditor();
+  for(const tr of document.querySelectorAll('#view tr.sel')) tr.classList.remove('sel');
+  for(const tr of document.querySelectorAll('#view tr[data-rec]')) tr.classList.toggle('sel', +tr.dataset.rec === rec);
+  if(!msg) $('e_name').focus({preventScroll:true});
+}
+
+function closeEditor(silent=false){
+  sel = null; edKey = null; $('editor').hidden = true; $('editor').innerHTML = ''; $('app').classList.remove('editing');
+  for(const tr of document.querySelectorAll('#view tr.sel')) tr.classList.remove('sel');
+  if(!silent) lcdForView();
+}
+
+function readForm(){
+  const v = id => $(id).value, n = id => +$(id).value, chk = id => $(id).checked;
+  const errs = [];
+  const name = v('e_name'), number = v('e_num');
+  if(/[^\x20-\x7e]/.test(name)) errs.push('Name: use plain letters, digits and symbols.');
+  if(/[^\x20-\x7e]/.test(number)) errs.push('Number: use plain letters, digits and symbols.');
+  const fs = v('e_freq').trim(), os = v('e_off').trim() || '0';
+  const freq = Math.round(parseFloat(fs)*1e6), offset = Math.round(parseFloat(os)*1e6);
+  if(!/^\d+(\.\d{0,6})?$/.test(fs) || !(freq >= 150000 && freq <= 1300000000)) errs.push('Frequency must be a number from 0.150 to 1300.000 MHz.');
+  if(!/^\d+(\.\d{0,6})?$/.test(os) || offset > 999999999) errs.push('Offset must be a number below 1000 MHz.');
+  return {errs, v:{name, number, freq, offset, mode:n('e_mode'), dup:n('e_dup'), tone:n('e_tone'), ctcss:n('e_ctcss'),
+    dtcs:n('e_dtcs'), pol:n('e_pol'), ts:n('e_ts'), scan:v('e_scan'), nskip:chk('e_nskip'), att:chk('e_att'),
+    prio:chk('e_prio'), beep:chk('e_beep'), vsc:chk('e_vsc')}};
+}
+
+function editorPreview(){
+  if(sel === null || !$('edForm')) return null;
+  const [c, g] = findChan(sel); if(!c) return null;
+  const {v} = readForm();
+  return {gname:g.name, c:{ch:c.ch, freq:v.freq >= 150000 && v.freq <= 1300000000 ? v.freq : c.freq, name:v.name, mode:MODES[v.mode], ts:STEPS[v.ts], dup:DUP[v.dup],
+    tone:TONES[v.tone] ?? '', ctcss:CTCSS[v.ctcss], dtcs:pad3(DTCS[v.dtcs]), pol:v.pol ? 'Reverse' : 'Normal',
+    att:v.att, prio:v.prio, beep:v.beep, vsc:v.vsc, scan:v.scan}};
+}
+
+function syncEditor(){
+  const dup = +$('e_dup').value, tone = +$('e_tone').value;
+  $('e_off').disabled = !dup; $('e_ctcss').disabled = tone !== 2; $('e_dtcs').disabled = tone !== 5; $('e_pol').disabled = tone !== 5;
+  lcdForView();
+}
+
+function applyEdit(){
+  const [c] = findChan(sel); if(!c) return;
+  const {errs, v} = readForm();
+  if(errs.length){ const m = $('edMsg'); m.className = 'warn'; m.textContent = errs.join(' '); return; }
+  const o = 14*c.rec;
+  put.u32(o, v.freq); put.u32(o+4, v.offset);
+  put.bits(o+8, 0xC0, v.mode<<6); put.bits(o+8, 0x30, v.dup<<4); put.bits(o+8, 0x0E, v.tone<<1); put.bits(o+8, 0x01, v.vsc ? 1 : 0);
+  img[o+9] = v.ctcss; put.bits(o+10, 0xFE, v.dtcs<<1);
+  put.bits(o+11, 0x07, (v.att ? 4 : 0) | (v.prio ? 2 : 0) | (v.beep ? 1 : 0));
+  put.bits(o+13, 0x3C, v.ts<<2); put.bits(o+13, 0x40, v.pol ? 0x40 : 0);
+  put.str(A.CHN + 16*c.slot, 16, v.name); put.str(A.NUM + 3*c.slot, 3, v.number);
+  put.flag(A.NSKIP, c.slot, v.nskip); put.flag(A.SSKIP, c.rec, v.scan === 'Skip'); put.flag(A.PSKIP, c.rec, v.scan === 'PSkip');
+  let rec = c.rec;
+  const ng = +$('e_grp').value;
+  if(ng !== c.g){
+    const gname = data.groups.get(ng).name;
+    try { rec = ops.toGroup(rec, ng); log(`Moved record ${c.rec} to group ${gname}.`); }
+    catch(e){ log('Move failed: ' + e.message); }
+    data = decode(img, orig);
+    const [, g2] = findChan(rec); if(g2) current = 'grp:' + g2.i;
+  }
+  refresh();
+  const [c2] = findChan(rec);
+  openEditor(rec, c2 && c2.changed ? 'Applied. Save .icf to keep it.' : 'Applied: now the same as the original.');
+  log(`Edited record ${rec} (${v.name.trim()}).`);
+}
+
+function restoreChannel(){
+  const [c] = findChan(sel); if(!c || !c.b) return;
+  const b = c.b;
+  img.set(orig.subarray(14*b.rec, 14*b.rec + 14), 14*c.rec); copyFromOrig(A.CHN + 16*c.slot, 16); copyFromOrig(A.NUM + 3*c.slot, 3);
+  copyFlag(A.NSKIP, c.slot); put.flag(A.SSKIP, c.rec, bitAt(orig, A.SSKIP, b.rec)); put.flag(A.PSKIP, c.rec, bitAt(orig, A.PSKIP, b.rec));
+  const rec = c.rec; refresh();
+  const [c2] = findChan(rec);
+  openEditor(rec, c2 && c2.changed ? 'Settings restored. It is still in a different group or position from the original.' : 'Restored to the original.');
+}
+
+// Structural operations from buttons (data-op). Deleting asks for a second click.
+let armedOp = null;
+function confirmTwice(btn){
+  if(armedOp && armedOp.btn === btn){ clearTimeout(armedOp.t); armedOp = null; return true; }
+  if(armedOp){ clearTimeout(armedOp.t); armedOp.btn.classList.remove('armed'); armedOp.btn.textContent = armedOp.label; }
+  armedOp = {btn, label:btn.textContent, t:setTimeout(() => { btn.classList.remove('armed'); btn.textContent = armedOp.label; armedOp = null; }, 4000)};
+  btn.classList.add('armed'); btn.textContent = 'Click again to confirm';
+  return false;
+}
+function runOp(btn){
+  const [op, a, b] = btn.dataset.op.split(':'), n = +a, m = +b;
+  if(btn.classList.contains('danger') && !confirmTwice(btn)) return;
+  const say = (text, isErr) => { log(text); if(isErr){ $('status').innerHTML = `<span class="warn">${esc(text)}</span>`; setTimeout(updateStatus, 5000); } };
+  try {
+    if(op === 'up' || op === 'down' || op === 'dup' || op === 'delch'){
+      const [c, g] = findChan(sel); if(!c) return;
+      if(op === 'delch'){
+        const name = c.name || mhz(c.freq);
+        ops.deleteChannels(e => e.slot === c.slot); closeEditor(true);
+        data = decode(img, orig);
+        if(!data.groups.has(g.i) || data.groups.get(g.i).name !== g.name) current = 'cat:' + Math.min(g.cat, data.cats.length - 1);
+        refresh(); say(`Deleted channel ${name} from ${g.name}.`); return;
+      }
+      const rec = op === 'dup' ? ops.addChannel(g.i, c.rec, true) : ops.move(c.rec, op === 'up' ? -1 : 1);
+      refresh(); openEditor(rec, op === 'dup' ? 'Duplicate added below the original. Edit it and Apply.' : 'Moved.');
+      say(op === 'dup' ? `Duplicated ${c.name || mhz(c.freq)} in ${g.name}.` : `Moved ${c.name || mhz(c.freq)} ${op}.`);
+      return;
+    }
+    if(op === 'addch'){
+      const rec = ops.addChannel(n); current = 'grp:' + n; refresh();
+      openEditor(rec, 'New channel added at the end of the group, copied from the last one. Give it a name and frequency, then Apply.');
+      return say(`Added a channel to ${data.groups.get(n).name}.`);
+    }
+    if(op === 'delgrp'){
+      const g = data.groups.get(n), cnt = ops.deleteChannels(e => e.g === n);
+      closeEditor(true); data = decode(img, orig); current = 'cat:' + Math.min(g.cat, data.cats.length - 1); refresh();
+      return say(`Deleted group ${g.name} and its ${cnt} channel(s).`);
+    }
+    if(op === 'delcat'){
+      const c = data.cats.find(x => x.i === n), cnt = ops.deleteChannels(e => e.cat === n);
+      closeEditor(true); current = 'summary'; refresh();
+      return say(`Deleted category ${c.name} and its ${cnt} channel(s).`);
+    }
+    if(op === 'addgrp'){
+      const g = ops.addGroup(n, 'New group'); current = 'grp:' + g; refresh();
+      openEdit('grp:' + g, 'New group with one blank channel. Name it here, then add channels.');
+      return say('Added a group.');
+    }
+    if(op === 'addcat'){
+      const r = ops.addCategory('New category', 'New group'); current = 'cat:' + r.cat; refresh();
+      openEdit('cat:' + r.cat, 'New category with one group and one blank channel. Name it here.');
+      return say('Added a category.');
+    }
+    if(op === 'addbsr' || op === 'addbsc'){
+      const kind = op === 'addbsr' ? 'r' : 'c', k = BS.add(n, kind); current = 'bs:' + n; refresh();
+      openEdit(`bs${kind}:${n}:${k}`, 'Added, copied from the last entry. Edit it and Apply.');
+      return say(`Added a ${kind === 'r' ? 'search range' : 'channel'} to Basic Search band ${n}.`);
+    }
+    if(op === 'delbsr' || op === 'delbsc'){
+      BS.remove(n, op === 'delbsr' ? 'r' : 'c', m); closeEditor(true); refresh();
+      return say(`Deleted ${op === 'delbsr' ? 'search range' : 'channel'} ${m} from Basic Search band ${n}.`);
+    }
+    if(op === 'delband'){
+      const name = data.bands.find(x => x.i === n).name;
+      BS.removeBand(n); closeEditor(true); current = 'summary'; refresh();
+      return say(`Deleted Basic Search band ${name}.`);
+    }
+    if(op === 'addband'){
+      const i = BS.addBand('NEW BAND'); current = 'bs:' + i; refresh();
+      openEdit('bsn:' + i, 'New band with one channel. Name it here.');
+      return say('Added a Basic Search band.');
+    }
+  } catch(e){ say(e.message, true); }
+}
+
+// ====================================================================================
+// Editor for groups, categories, program search, links and basic search
+// A spec lists the fields, how to write them, and the byte ranges "Restore original" copies back.
+// ====================================================================================
+const TS_OPTS = STEPS.slice(0,15).map((s, i) => [i, s]), MODE_OPTS = [[0,'FM'],[1,'WFM'],[2,'AM']];
+const fShort = hz => hz > 0 && isFinite(hz) ? LCD.freqStr(hz) : '---';
+const word = s => s.trim() || '(blank)';
+
+function setDirectKey(n, key){   // key '' = none; a key held by another group moves to this one
+  let msg = '';
+  for(let s=0; s<10; s++){ const o = A.DKEY + 2*s; if(img[o] !== 255 && img[o+1] === n){ img[o] = 255; img[o+1] = 255; } }
+  if(key){
+    const o = A.DKEY + 2*(+key - 1);
+    if(img[o] !== 255 && img[o+1] !== n){ const other = data.groups.get(img[o+1]); msg = ` Key ${key} was moved from ${other ? other.name : 'group ' + img[o+1]}.`; }
+    img[o] = 0x80; img[o+1] = n;
+  }
+  return msg;
+}
+
+function specFor(key){
+  const [k, a, b] = key.split(':'), n = +a, m = +b;
+  const u16 = o => (img[o]<<8) | img[o+1];
+  if(k === 'grp'){
+    const g = data.groups.get(n); if(!g) return null;
+    const cat = data.cats.find(c => c.i === g.cat);
+    return {title:'Edit group', meta:`${cat ? cat.name : ''} · group ${n} · ${g.chans.length} channels`, changed:g.changed,
+      fields:[{id:'name', label:'Group name', type:'text', max:16, value:g.name},
+        {id:'key', label:'Direct key', tag:'only key 1 confirmed', type:'select', options:[['','None'], ...range(1,9).map(([v]) => [String(v), String(v)])], value:g.key},
+        {id:'link', label:'Link', type:'check', value:!!g.link}, {id:'skip', label:'Skip', type:'check', value:!!g.skip}],
+      restore: g.orig === null ? null : () => {
+        const og = g.orig;
+        img.set(orig.subarray(A.GRP + 16*og, A.GRP + 16*og + 16), A.GRP + 16*n);
+        put.flag(A.GLINK, n, bitAt(orig, A.GLINK, og)); put.flag(A.GSKIP, n, bitAt(orig, A.GSKIP, og));
+        setDirectKey(n, keysOf(orig).get(og) || '');
+      },
+      lcd:v => [v.name, String(g.chans.length), 'CHANNELS', v.key ? 'DIRECT KEY ' + v.key : ''],
+      apply(v){ put.str(A.GRP + 16*n, 16, v.name); put.flag(A.GLINK, n, v.link); put.flag(A.GSKIP, n, v.skip); return setDirectKey(n, v.key); }};
+  }
+  if(k === 'cat'){
+    const c = data.cats.find(c => c.i === n); if(!c) return null;
+    return {title:'Rename category', meta:`Category ${n} · ${c.groups.length} groups`, changed:c.changed,
+      fields:[{id:'name', label:'Category name', type:'text', max:16, value:c.name}],
+      restore: c.orig === null ? null : () => img.set(orig.subarray(A.CAT + 16*c.orig, A.CAT + 16*c.orig + 16), A.CAT + 16*n),
+      lcd:v => [v.name, String(c.groups.length), 'GROUPS'],
+      apply(v){ put.str(A.CAT + 16*n, 16, v.name); }};
+  }
+  if(k === 'ps'){
+    const p = data.ps[n]; if(!p) return null;
+    const o = p.o, f = u16(o+24);
+    return {title:'Edit Program Search bank', meta:`Bank ${n}`, changed:p.changed,
+      fields:[{id:'name', label:'Name', type:'text', max:16, value:p.name},
+        {id:'lo', label:'Freq low (MHz)', type:'mhz', value:p.lo, half:1}, {id:'hi', label:'Freq high (MHz)', type:'mhz', value:p.hi, half:1},
+        {id:'ts', label:'TS', type:'select', options:TS_OPTS, value:(f>>5)&15, half:1}, {id:'mode', label:'Mode', type:'select', options:MODE_OPTS, value:(f>>2)&3, half:1},
+        {id:'att', label:'ATT', type:'check', value:!!(f&1)}],
+      ranges:[[o, 26]], validate:v => v.lo < v.hi ? [] : ['Freq low must be below Freq high.'],
+      lcd:v => [v.name, fShort(v.lo), 'TO ' + fShort(v.hi), MODES[v.mode] + ' ' + STEPS[v.ts] + (v.att ? ' ATT' : '')],
+      apply(v){
+        put.u32(o, v.hi); put.u32(o+4, v.lo); put.str(o+8, 16, v.name);
+        put.bits16(o+24, 0x01E0, v.ts<<5); put.bits16(o+24, 0x000C, v.mode<<2); put.bits16(o+24, 0x0001, v.att ? 1 : 0);
+      }};
+  }
+  if(k === 'psl'){
+    const l = data.links[n]; if(!l) return null;
+    const o = A.PSLM + 4*n, mask = (img[o] | (img[o+1]<<8) | (img[o+2]<<16) | (img[o+3]<<24)) >>> 0;
+    return {title:'Edit Program Search Link', meta:`Link ${n} · tick the banks it scans`, changed:l.changed,
+      fields:[{id:'name', label:'Link name', type:'text', max:16, value:l.name},
+        ...data.ps.map(b => ({id:'b'+b.i, label:`${b.i}: ${word(b.name)}`, type:'check', value:!!((mask >>> b.i) & 1), col:1}))],
+      ranges:[[o, 4], [A.PSLN + 16*n, 16]],
+      lcd:v => [v.name, String(data.ps.filter(b => v['b'+b.i]).length), 'BANKS', 'LINK ' + n],
+      apply(v){
+        let mm = mask & 0xFE000000;
+        for(let i=0; i<25; i++) if(v['b'+i]) mm |= 1 << i;
+        mm >>>= 0;
+        img[o] = mm & 255; img[o+1] = (mm>>>8) & 255; img[o+2] = (mm>>>16) & 255; img[o+3] = (mm>>>24) & 255;
+        put.str(A.PSLN + 16*n, 16, v.name);
+      }};
+  }
+  const band = data.bands.find(x => x.i === n), bo = A.BS + 1119*n;
+  if(k === 'bsn' && band){
+    return {title:'Rename Basic Search band', meta:`Band ${n}`, changed:band.changed,
+      fields:[{id:'name', label:'Band name', type:'text', max:16, value:band.name}],
+      ranges:[[bo, 16]], lcd:v => ['BASIC SEARCH', v.name, `${band.ranges.length} RANGES ${band.chans.length} CH`],
+      apply(v){ put.str(bo, 16, v.name); }};
+  }
+  if(k === 'bsr' && band && band.ranges[m]){
+    const r = band.ranges[m], e = bo + 17 + 10*m, f = u16(e+8);
+    return {title:'Edit search range', meta:`${band.name} · range ${m}`, changed:r.changed,
+      fields:[{id:'lo', label:'Freq low (MHz)', type:'mhz', value:r.lo, half:1}, {id:'hi', label:'Freq high (MHz)', type:'mhz', value:r.hi, half:1},
+        {id:'ts', label:'TS', type:'select', options:TS_OPTS, value:(f>>6)&15, half:1}, {id:'mode', label:'Mode', type:'select', options:MODE_OPTS, value:(f>>4)&3, half:1}],
+      ranges:img[bo+1117] === orig[bo+1117] ? [[e, 10]] : null, del:[`delbsr:${n}:${m}`, 'Delete search range'], validate:v => v.lo < v.hi ? [] : ['Freq low must be below Freq high.'],
+      lcd:v => [band.name, fShort(v.lo), 'TO ' + fShort(v.hi), MODES[v.mode] + ' ' + STEPS[v.ts]],
+      apply(v){ put.u32(e, v.hi); put.u32(e+4, v.lo); put.bits16(e+8, 0x03C0, v.ts<<6); put.bits16(e+8, 0x0030, v.mode<<4); }};
+  }
+  if(k === 'bsc' && band && band.chans[m]){
+    const c = band.chans[m], e = bo + 217 + 9*m;
+    return {title:'Edit search channel', meta:`${band.name} · CH ${m}`, changed:c.changed,
+      fields:[{id:'freq', label:'Frequency (MHz)', type:'mhz', value:c.freq, half:1}, {id:'name', label:'Name (4 characters)', type:'text', max:4, value:c.name, half:1},
+        {id:'mode', label:'Mode', type:'select', options:MODE_OPTS, value:(img[e+8]>>3)&3}],
+      ranges:img[bo+1118] === orig[bo+1118] ? [[e, 9]] : null, del:[`delbsc:${n}:${m}`, 'Delete channel'], lcd:v => [band.name, fShort(v.freq), v.name, MODES[v.mode]],
+      apply(v){ put.u32(e, v.freq); put.str(e+4, 4, v.name); put.bits(e+8, 0x18, v.mode<<3); }};
+  }
+  return null;
+}
+
+function openEdit(key, msg=''){
+  const spec = specFor(key); if(!spec) return;
+  sel = null; edKey = key;
+  const field = f => {
+    const id = 'g_' + f.id, tag = f.tag ? `<span class="tag">${esc(f.tag)}</span>` : '';
+    if(f.type === 'select') return `<label>${esc(f.label)}${tag}<select id="${id}">${
+      (f.options.some(o => o[0] === f.value) ? '' : `<option value="${esc(f.value)}" selected>?${esc(f.value)}</option>`) + opt(f.options, f.value)}</select></label>`;
+    return `<label>${esc(f.label)}${tag}<input type="text" id="${id}" maxlength="${f.type === 'mhz' ? 12 : f.max}"${f.type === 'mhz' ? ' inputmode="decimal"' : ''} value="${esc(f.type === 'mhz' ? mhz(f.value) : f.value)}" autocomplete="off"></label>`;
+  };
+  const plain = spec.fields.filter(f => f.type !== 'check'), checks = spec.fields.filter(f => f.type === 'check');
+  let body = '';
+  for(let i=0; i<plain.length; i++){
+    if(plain[i].half && plain[i+1] && plain[i+1].half){ body += `<div class="two">${field(plain[i])}${field(plain[i+1])}</div>`; i++; }
+    else body += field(plain[i]);
+  }
+  if(checks.length) body += `<fieldset class="checks"${checks[0].col ? ' style="flex-direction:column"' : ''}><legend>${checks[0].col ? 'Banks' : 'Options'}</legend>` +
+    checks.map(f => `<label><input type="checkbox" id="g_${f.id}"${f.value ? ' checked' : ''}> ${esc(f.label)}</label>`).join('') + '</fieldset>';
+  const ed = $('editor');
+  ed.innerHTML = `<form id="edForm" novalidate>
+    <div class="edhead"><div><h2>${esc(spec.title)}</h2><p class="meta">${esc(spec.meta)}${spec.changed ? ' · <b style="color:var(--accent)">changed</b>' : ''}</p></div>
+      <button type="button" class="ghost" id="edClose" aria-label="Close editor">Close</button></div>
+    ${body}
+    <p id="edMsg" class="${msg ? 'ok' : ''}" role="status">${esc(msg)}</p>
+    <div class="hrow"><button type="submit" class="hot">Apply</button>
+      <button type="button" class="ghost" id="edUndo">Undo typing</button>
+      <button type="button" class="ghost" id="edRestore"${spec.changed && (spec.ranges || spec.restore) ? '' : ' disabled'}>Restore original</button></div>
+    ${spec.del ? `<div class="tools">${btnRow(opBtn(spec.del[0], spec.del[1], true))}</div>` : ''}
+  </form>`;
+  ed.hidden = false; $('app').classList.add('editing');
+  for(const tr of document.querySelectorAll('#view tr.sel')) tr.classList.remove('sel');
+  for(const tr of document.querySelectorAll('#view tr[data-edit]')) tr.classList.toggle('sel', tr.dataset.edit === key);
+  lcdForView();
+  if(!msg){ const first = ed.querySelector('input,select'); if(first) first.focus({preventScroll:true}); }
+}
+
+function readGeneric(spec){
+  const errs = [], v = {};
+  for(const f of spec.fields){
+    const el = $('g_' + f.id); if(!el) continue;
+    if(f.type === 'check') v[f.id] = el.checked;
+    else if(f.type === 'select') v[f.id] = typeof f.value === 'number' ? +el.value : el.value;
+    else if(f.type === 'mhz'){
+      const s = el.value.trim(), hz = Math.round(parseFloat(s)*1e6);
+      v[f.id] = /^\d+(\.\d{0,6})?$/.test(s) && hz >= 150000 && hz <= 1300000000 ? hz : NaN;
+      if(isNaN(v[f.id])) errs.push(`${f.label.replace(/ \(MHz\)/,'')} must be a number from 0.150 to 1300.000 MHz.`);
+    } else {
+      v[f.id] = el.value;
+      if(/[^\x20-\x7e]/.test(el.value)) errs.push(`${f.label}: use plain letters, digits and symbols.`);
+    }
+  }
+  return {errs, v};
+}
+
+function applyGeneric(){
+  const spec = specFor(edKey); if(!spec) return;
+  const {errs, v} = readGeneric(spec);
+  if(!errs.length && spec.validate) errs.push(...spec.validate(v));
+  if(errs.length){ const m = $('edMsg'); m.className = 'warn'; m.textContent = errs.join(' '); return; }
+  const extra = spec.apply(v) || '', key = edKey;
+  refresh();
+  const s2 = specFor(key);
+  openEdit(key, (s2 && s2.changed ? 'Applied.' : 'Applied: now the same as the original.') + extra);
+  log(`Edited ${spec.title.replace(/^(Edit|Rename) /,'').toLowerCase()} (${key}).`);
+}
+
+function restoreGeneric(){
+  const spec = specFor(edKey); if(!spec) return;
+  if(spec.restore) spec.restore();
+  for(const [o, n] of spec.ranges || []) copyFromOrig(o, n);
+  for(const [b, i] of spec.bits || []) copyFlag(b, i);
+  const key = edKey; refresh(); openEdit(key, 'Restored to the original.');
+}
+
+// ====================================================================================
+// Files: .rx7img (3650 x [0x20 + 32 bytes]) and CS-RX7 .icf (hex text)
+// ====================================================================================
+function parseFile(name, buf){
+  const u8 = new Uint8Array(buf);
+  if(/\.icf$/i.test(name) || u8[0] === 0x33){
+    const out = new Uint8Array(IMAGE_SIZE); let seen = 0;
+    for(const line of new TextDecoder('latin1').decode(u8).split(/\r?\n/)){
+      const l = line.trim();
+      if(!l || l[0] === '#' || l.length === 8) continue;
+      const a = parseInt(l.slice(0,8), 16), n = parseInt(l.slice(8,10), 16);
+      for(let k=0; k<n; k++) out[a+k] = parseInt(l.substr(10+2*k, 2), 16);
+      seen += n;
+    }
+    if(seen !== IMAGE_SIZE) throw new Error(`${seen} data bytes, expected ${IMAGE_SIZE}`);
+    return out;
+  }
+  if(u8.length === IMAGE_SIZE) return u8;
+  if(u8.length !== NUM_BLOCKS*BLOCK_RAW) throw new Error('unexpected file size '+u8.length);
+  const out = new Uint8Array(IMAGE_SIZE);
+  for(let i=0; i<NUM_BLOCKS; i++) out.set(u8.subarray(i*BLOCK_RAW+1, (i+1)*BLOCK_RAW), i*BLOCK_STEP);
+  return out;
+}
+function toRx7img(u8){
+  const out = new Uint8Array(NUM_BLOCKS*BLOCK_RAW);
+  for(let i=0; i<NUM_BLOCKS; i++){ out[i*BLOCK_RAW] = 0x20; out.set(u8.subarray(i*BLOCK_STEP, (i+1)*BLOCK_STEP), i*BLOCK_RAW+1); }
+  return out;
+}
+function toIcf(u8){
+  const lines = ['30760001', '#ICOM AUSTRALIA'];
+  for(let a=0; a<u8.length; a+=16)
+    lines.push(a.toString(16).toUpperCase().padStart(8,'0') + '10' + hex(u8.subarray(a, a+16)).replace(/ /g,'').toUpperCase());
+  return new TextEncoder().encode(lines.join('\r\n') + '\r\n');
+}
+
+let downloadsApi;
+window.claude?.use?.('downloads').then(d => { downloadsApi = d; }).catch(() => { downloadsApi = null; });
+async function saveBytes(filename, bytes){
+  if(downloadsApi){
+    try { await downloadsApi.save({filename, data:bytes}); log('Saved '+filename+' ('+bytes.length+' bytes).'); }
+    catch(e){ log('Save declined or failed: '+(e.message||e)); }
+    return;
+  }
+  const url = URL.createObjectURL(new Blob([bytes], {type:'application/octet-stream'}));
+  const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  log('Download started: '+filename+' ('+bytes.length+' bytes).');
+}
+function stamp(){ const d = new Date(), p = n => String(n).padStart(2,'0'); return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes()); }
+const saveName = ext => 'rx7_memory_' + stamp() + (data && (data.changed || data.otherCount) ? '_edited' : '') + ext;
+
+// ====================================================================================
+// Serial: connect, handshake, read (E0 -> E1, E8 = switch to 38400, E2 -> E4 blocks -> E5)
+// ====================================================================================
+const PC2RADIO = [0xEE,0xEF], RADIO2PC = [0xEF,0xEE];
+let port = null, reader = null, writer = null, pumping = false, closing = false, lineErrors = 0;
+let logLines = ['Ready.'];
+function log(s){
+  logLines.push(String(s).replace(/[\x00-\x08\x0B-\x1F\x7F]/g, '.'));
+  if(logLines.length > 3000) logLines = logLines.slice(-2500);
+  const el = $('log'); el.textContent = logLines.join('\n'); el.scrollTop = el.scrollHeight;
+}
+const printable = b => Array.from(b).map(x => x>=0x20 && x<0x7F ? String.fromCharCode(x) : '.').join('').trim();
+
+const frames = []; let waiters = [];
+let pState = 'seek', cur = [], prev = -1, rawBudget = 80;
+function feed(chunk){
+  if($('raw').checked && rawBudget > 0){ rawBudget--; log('RX: '+hex(chunk)+(rawBudget ? '' : '  (raw logging paused for the rest of this read)')); }
+  for(const b of chunk){
+    if(b === 0xFE && prev === 0xFE && pState !== 'addr0'){ cur = [0xFE,0xFE]; pState = 'addr0'; prev = b; continue; }
+    prev = b;
+    if(pState === 'seek') continue;
+    if(pState === 'addr0'){ if(b === 0xFE) continue; cur.push(b); pState = 'addr1'; continue; }
+    if(pState === 'addr1'){ cur.push(b); pState = 'body'; continue; }
+    cur.push(b);
+    if(b === 0xFD){ pushFrame(new Uint8Array(cur)); cur = []; pState = 'seek'; prev = -1; }
+    else if(cur.length > 200){ cur = []; pState = 'seek'; }
+  }
+}
+let echoCount = 0, echoWaiters = [];
+function pushFrame(f){
+  if(f[2] === PC2RADIO[0] && f[3] === PC2RADIO[1]){   // our own echo on the single-wire cable
+    echoCount++; const w = echoWaiters; echoWaiters = []; w.forEach(fn => fn()); return;
+  }
+  frames.push(f);
+  const w = waiters; waiters = []; w.forEach(fn => fn());
+}
+function nextFrame(ms){
+  return new Promise(resolve => {
+    if(frames.length) return resolve(frames.shift());
+    const t = setTimeout(() => { waiters = waiters.filter(x => x !== wake); resolve(null); }, ms);
+    function wake(){ clearTimeout(t); resolve(frames.shift() || null); }
+    waiters.push(wake);
+  });
+}
+const drain = () => { const n = frames.length; frames.length = 0; return n; };
+function waitEcho(target, ms){   // resolves true once echoCount reaches target
+  return new Promise(resolve => {
+    if(echoCount >= target) return resolve(true);
+    const t = setTimeout(() => { echoWaiters = echoWaiters.filter(x => x !== wake); resolve(false); }, ms);
+    function wake(){ if(echoCount >= target){ clearTimeout(t); resolve(true); } else echoWaiters.push(wake); }
+    echoWaiters.push(wake);
+  });
+}
+
+async function pump(){
+  pumping = true;
+  while(port && port.readable && !closing){
+    reader = port.readable.getReader();
+    try {
+      while(true){ const {value, done} = await reader.read(); if(done) break; if(value && value.length) feed(value); }
+    } catch(e){
+      if(closing) break;
+      lineErrors++;   // FramingError etc. are non-fatal: port.readable is replaced, take a new reader
+      if(lineErrors <= 20 || lineErrors % 50 === 0) log('Line error #'+lineErrors+' ('+(e.name||'')+': '+e.message+'), recovering...');
+      pState = 'seek'; cur = []; prev = -1;
+    } finally { try { reader.releaseLock(); } catch(_){} reader = null; }
+  }
+  pumping = false;
+  if(!closing && port) log('Serial port stopped delivering data (fatal error or device unplugged).');
+}
+async function openPort(baud){
+  await port.open({baudRate:baud, dataBits:8, parity:'none', stopBits:1, flowControl:'none', bufferSize:65536});
+  if($('dtr').checked){ try { await port.setSignals({dataTerminalReady:true, requestToSend:true}); } catch(e){ log('Could not set DTR/RTS: '+e.message); } }
+  closing = false; pState = 'seek'; cur = []; prev = -1;
+  writer = port.writable.getWriter();
+  pump();
+}
+async function stopPump(){
+  closing = true;
+  try { if(reader) await reader.cancel(); } catch(_){}
+  for(let i=0; i<40 && pumping; i++) await sleep(10);
+  try { writer.releaseLock(); } catch(_){}
+}
+async function connect(){
+  if(!('serial' in navigator)) throw new Error('Web Serial is not available in this browser or view.');
+  port = await navigator.serial.requestPort();
+  lineErrors = 0; drain();
+  await openPort(+$('baud').value);
+  setConnected(true);
+  log('Connected at '+$('baud').value+' baud.');
+  if(!data) LCD.idle('READY');
+  await sleep(300);
+  const junk = drain(); if(junk) log('(discarded '+junk+' stray frame(s) after opening)');
+}
+async function reopen(baud){ await stopPump(); await port.close(); await openPort(baud); log('Port reopened at '+baud+' baud.'); }
+async function disconnect(){
+  await stopPump();
+  try { if(port) await port.close(); } catch(e){ log('Close error: '+e.message); }
+  port = null; writer = null; reader = null;
+  setConnected(false); log('Disconnected.');
+  if(!data) LCD.idle('NO DATA');
+}
+function setConnected(on){
+  $('btnConnect').disabled = on; $('btnDisconnect').disabled = !on; $('btnRead').disabled = !on; $('baud').disabled = on;
+  updateStatus();
+}
+async function send(cmd, payload, preamble=0, quiet=false){
+  const p = payload || new Uint8Array(0), f = new Uint8Array(preamble + 6 + p.length);
+  f.fill(0xFE, 0, preamble + 2); f[preamble+2] = PC2RADIO[0]; f[preamble+3] = PC2RADIO[1]; f[preamble+4] = cmd;
+  f.set(p, preamble+5); f[f.length-1] = 0xFD;
+  await writer.write(f); if(!quiet) log('SENT: '+hex(f));
+}
+// E4 data frame for writing: the same ASCII-hex layout the radio sends when reading
+function encodeE4(addr, data32){
+  const b = [(addr>>>24)&255, (addr>>>16)&255, (addr>>>8)&255, addr&255, BLOCK_STEP, ...data32];
+  let s = 0; for(const x of b) s += x;
+  b.push((-s) & 255);
+  return new TextEncoder().encode(b.map(x => x.toString(16).toUpperCase().padStart(2,'0')).join(''));
+}
+function decodeE4(f){
+  const t = new TextDecoder('ascii').decode(f.slice(5,-1));
+  if(!/^[0-9A-Fa-f]+$/.test(t) || t.length !== 8 + BLOCK_RAW*2 + 2) return null;
+  const addr = parseInt(t.slice(0,8), 16), raw = new Uint8Array(BLOCK_RAW+1);
+  for(let i=0; i<raw.length; i++) raw[i] = parseInt(t.substr(8+i*2, 2), 16);
+  let s = ((addr>>>24)&255) + ((addr>>>16)&255) + ((addr>>>8)&255) + (addr&255);
+  for(let i=0; i<BLOCK_RAW; i++) s += raw[i];
+  return {addr, raw33:raw.slice(0,BLOCK_RAW), ok:((-s)&255) === raw[BLOCK_RAW]};
+}
+async function handshake(){
+  for(let attempt=1; attempt<=4; attempt++){
+    log('Handshake attempt '+attempt+'...'); drain();
+    await send(0xE0, new Uint8Array([0x30,0x76,0x00,0x00]));
+    const deadline = Date.now() + 2500;
+    while(Date.now() < deadline){
+      const f = await nextFrame(deadline - Date.now());
+      if(!f) break;
+      if(f[2] === RADIO2PC[0] && f[3] === RADIO2PC[1] && f[4] === 0xE1){ log('Radio ident: "'+printable(f.slice(5,-1))+'"  ['+hex(f)+']'); return f; }
+      log('(ignoring frame while waiting for E1: '+hex(f)+')');
+    }
+    log('No E1 reply'+(lineErrors ? ' ('+lineErrors+' line errors so far)' : '')+'.');
+  }
+  throw new Error('No reply from the radio after 4 attempts. Check the cable, and power-cycle the radio if a read failed earlier.');
+}
+async function readMemory(){
+  if(data && (data.changed || data.otherCount)) log('Note: reading replaces the edited image shown now (it is not written to the radio).');
+  $('btnRead').disabled = true; $('btnDisconnect').disabled = true; $('btnWrite').disabled = true;
+  const prog = $('prog'); prog.hidden = false; prog.value = 0;
+  closeEditor(true);
+  LCD.busy = true; LCD.clone(() => prog.value / NUM_BLOCKS);
+  const blocks = new Map(); let bad = 0, switched = false; rawBudget = 80;
+  const t0 = Date.now(), errs0 = lineErrors;
+  $('status').textContent = 'Handshaking...';
+  try {
+    await handshake();
+    if($('hispeed').checked){
+      await send(0xE8, new Uint8Array([0x30,0x76,0x00,0x01,0x00,0x00,0x02,0x01]), 18);
+      await sleep(150); await reopen(38400); switched = true; drain(); await sleep(50);
+      await send(0xE2, new Uint8Array([0x30,0x76,0x00,0x00]), 14);
+    } else await send(0xE2, new Uint8Array([0x30,0x76,0x00,0x00]));
+    while(blocks.size < NUM_BLOCKS){
+      const f = await nextFrame(blocks.size ? 5000 : 8000);
+      if(!f) throw new Error('Timed out waiting for data');
+      if(f[4] === 0xE4){
+        const d = decodeE4(f);
+        if(!d || !d.ok){ bad++; continue; }
+        if(d.addr % BLOCK_STEP === 0 && d.addr < IMAGE_SIZE) blocks.set(d.addr, d.raw33);
+        prog.value = blocks.size;
+        if(blocks.size % 50 === 0) $('status').textContent = `Reading... ${blocks.size} of ${NUM_BLOCKS} blocks (${Math.round(100*blocks.size/NUM_BLOCKS)}%)`;
+      } else if(f[4] === 0xE5 || f[4] === 0xE6){ log('End-of-data frame from radio: '+hex(f)); if(f[4] === 0xE5) lastEndFrame = f.slice(5, -1); break; }
+      else log('(unexpected frame: '+hex(f)+')');
+    }
+  } catch(e){ log('ERROR: '+e.message); }
+  if(switched && port){
+    try { await reopen(+$('baud').value); } catch(e){ log('Could not return to base baud: '+e.message); }
+  }
+  const complete = blocks.size === NUM_BLOCKS, secs = ((Date.now()-t0)/1000).toFixed(1);
+  log(`${complete ? 'Read complete' : 'Incomplete read'}: ${blocks.size}/${NUM_BLOCKS} blocks in ${secs} s, ${bad} bad frame(s), ${lineErrors-errs0} line error(s).`);
+  prog.hidden = true;
+  if(complete){ prog.value = NUM_BLOCKS; await sleep(700); LCD.end(false); await sleep(1800); } else LCD.error();
+  LCD.busy = !complete;
+  if(blocks.size){
+    const u8 = new Uint8Array(IMAGE_SIZE);
+    for(const [a, raw] of blocks) u8.set(raw.subarray(1), a);
+    setImage(u8, (complete ? 'radio read ' : 'PARTIAL radio read ') + new Date().toLocaleString());
+    if(!complete) $('status').innerHTML += ' <span class="warn">Incomplete read: missing blocks are zeros. Power-cycle the radio before retrying.</span>';
+    else if(verifyAgainst){
+      const diffs = compareImages(verifyAgainst, u8);
+      if(!diffs.length){ log('Verify: the radio holds exactly what was written (VFO and unused-record bytes ignored).'); $('status').innerHTML += ' <b>Verified: the radio matches what was written.</b>'; }
+      else { log(`Verify: ${diffs.length} byte(s) differ from what was written, first at ${diffs.slice(0, 8).map(a => '0x' + a.toString(16).toUpperCase()).join(', ')}.`);
+        $('status').innerHTML += ` <span class="warn">Verify: ${diffs.length} byte(s) differ from what was written. See the serial log.</span>`; }
+      verifyAgainst = null;
+    }
+  } else {
+    $('status').innerHTML = '<span class="warn">Read failed.</span> See the serial log below.';
+    $('logbox').open = true;
+  }
+  if(!complete) setTimeout(() => { LCD.busy = false; data ? lcdForView() : LCD.idle(port ? 'READY' : 'NO DATA'); updateStatus(); }, 4000);
+  $('btnRead').disabled = !port; $('btnDisconnect').disabled = !port;
+  $('btnWrite').disabled = !(port && data && !LCD.busy);
+}
+
+// ====================================================================================
+// Write (clone in): E0 -> E1, E8 = 38400, E3 <model>, E4 blocks (same format as a read),
+// E5 "Icom Inc.42", and the radio answers E6 00 when it accepted everything.
+// ====================================================================================
+const END_FRAME = [0x49,0x63,0x6F,0x6D,0x20,0x49,0x6E,0x63,0x2E,0x34,0x32];   // "Icom Inc.42": what the radio sends after a read
+let lastEndFrame = null, verifyAgainst = null;
+
+// bytes that may legitimately differ after a write: band VFOs and radio state, and records not in use
+function compareImages(a, b){
+  const n = entries(a).length, diffs = [];
+  for(let i=0; i<IMAGE_SIZE; i++){
+    if(a[i] === b[i]) continue;
+    if(i >= A.VFO && i < A.COMMON) continue;
+    if(i === 0x1C818 || i === 0x1C824) continue;
+    if(i < 14*1600 && Math.floor(i/14) >= n) continue;
+    diffs.push(i);
+  }
+  return diffs;
+}
+
+async function writeMemory(image){
+  $('btnRead').disabled = true; $('btnDisconnect').disabled = true; $('btnWrite').disabled = true;
+  const prog = $('prog'); prog.hidden = false; prog.value = 0;
+  closeEditor(true);
+  LCD.busy = true; LCD.clone(() => prog.value / NUM_BLOCKS, true);
+  const t0 = Date.now(), errs0 = lineErrors, pace = +$('pace').value;
+  let switched = false, ok = false, sent = 0;
+  $('status').textContent = 'Handshaking...';
+  log(`Writing ${NUM_BLOCKS} blocks to the radio (pause ${pace} ms per block).`);
+  try {
+    const id = await handshake();
+    const model = id.slice(5, 9);
+    if(model[0] !== 0x30 || model[1] !== 0x76) throw new Error('The radio did not identify as an IC-RX7 (model ' + hex(model) + '). Nothing was written.');
+    if($('hispeed').checked){
+      await send(0xE8, new Uint8Array([0x30,0x76,0x00,0x01,0x00,0x00,0x02,0x01]), 18);
+      await sleep(150); await reopen(38400); switched = true; drain(); await sleep(50);
+      await send(0xE3, model, 14);
+    } else await send(0xE3, model);
+    await sleep(100);
+    if(frames.length){ const f = frames.shift(); log('Radio answered the clone-in request with: ' + hex(f)); if(f[4] === 0xE6 || f[4] === 0xFA) throw new Error('The radio refused the clone-in request.'); }
+    let echo = null;   // single-wire cable echoes every frame; pace on that when it does
+    for(let a=0; a<IMAGE_SIZE; a+=BLOCK_STEP){
+      const before = echoCount;
+      await send(0xE4, encodeE4(a, image.subarray(a, a + BLOCK_STEP)), 0, true);
+      if(echo !== false){
+        const got = await waitEcho(before + 1, 2000);
+        if(echo === null){ echo = got; if(!got) log('No echo of the first block: pacing by time instead (two-wire cable?).'); }
+        else if(!got) throw new Error(`The serial link stalled at block ${a/BLOCK_STEP} of ${NUM_BLOCKS}.`);
+      }
+      if(!echo) await sleep(25);
+      if(pace) await sleep(pace);
+      while(frames.length){
+        const f = frames.shift();
+        if(f[4] === 0xE6 || f[4] === 0xFA) throw new Error(`The radio stopped the write at block ${a/BLOCK_STEP} (${hex(f.slice(4, -1))}).`);
+        log('(unexpected frame during write: ' + hex(f) + ')');
+      }
+      sent++; prog.value = sent;
+      if(sent % 50 === 0) $('status').textContent = `Writing... ${sent} of ${NUM_BLOCKS} blocks (${Math.round(100*sent/NUM_BLOCKS)}%)`;
+      if(sent % 500 === 0) log(`... ${sent} blocks sent`);
+    }
+    await send(0xE5, Uint8Array.from(lastEndFrame || END_FRAME));
+    const deadline = Date.now() + 10000; let res = null;
+    while(Date.now() < deadline){
+      const f = await nextFrame(deadline - Date.now()); if(!f) break;
+      if(f[4] === 0xE6){ res = f; break; }
+      log('(frame after the last block: ' + hex(f) + ')');
+    }
+    if(!res) throw new Error('All blocks were sent but the radio did not confirm (no E6 reply).');
+    log('Radio reply: ' + hex(res));
+    if(res[5] !== 0x00) throw new Error('The radio reported a clone error (E6 ' + hex(res.slice(5, -1)) + ').');
+    ok = true;
+  } catch(e){ log('ERROR: ' + e.message); }
+  if(switched && port){ try { await reopen(+$('baud').value); } catch(e){ log('Could not return to base baud: ' + e.message); } }
+  const secs = ((Date.now() - t0)/1000).toFixed(1);
+  log(`${ok ? 'Write complete' : 'Write FAILED'}: ${sent}/${NUM_BLOCKS} blocks in ${secs} s, ${lineErrors - errs0} line error(s).`);
+  prog.hidden = true;
+  if(ok){
+    prog.value = NUM_BLOCKS; await sleep(700);
+    LCD.end(true, true);   // stays on CLONE END until the restart prompt is answered
+    verifyAgainst = image.slice();
+    orig = image.slice(); imgInfo = 'written to radio ' + new Date().toLocaleString(); refresh();
+    $('status').innerHTML = '<b>Clone end.</b> Turn the radio off and on again, then press Read from radio to verify.';
+    openRestartDialog();
+  } else {
+    LCD.error(true);
+    $('status').innerHTML = `<span class="warn">Write failed after ${sent} of ${NUM_BLOCKS} blocks.</span> The radio may now hold a mix of old and new data: power-cycle it, then write again or write your backup. See the serial log.`;
+    $('logbox').open = true;
+    setTimeout(() => { LCD.busy = false; data ? lcdForView() : LCD.idle('READY'); updateStatus(); }, 5000);
+  }
+  $('btnRead').disabled = !port; $('btnDisconnect').disabled = !port;
+  $('btnWrite').disabled = !(port && data && !LCD.busy);
+}
+
+function openRestartDialog(){
+  $('wdBody').innerHTML = `<h2 id="wdTitle">Clone end: restart the radio</h2>
+    <p class="meta">All ${NUM_BLOCKS} blocks were written and the radio confirmed them. It shows <b>CLONE END</b> and will not
+      use the new memory until it is restarted.</p>
+    <ol><li>Turn the radio <b>off</b> with the power switch.</li>
+      <li>Wait about 5 seconds, then turn it back <b>on</b>. Leave the cable in.</li>
+      <li>Check that the radio starts normally, then press <b>Read and verify</b>. The tool reads the radio back and compares it with what was written.</li></ol>
+    <div class="btnrow"><button type="button" class="hot" id="wdVerify">Radio restarted: Read and verify</button>
+      <button type="button" class="ghost" id="wdLater">Radio restarted: verify later</button></div>`;
+  const dlg = $('wdlg');
+  let verify = false;
+  $('wdVerify').onclick = () => { verify = true; dlg.close(); };
+  $('wdLater').onclick = () => dlg.close();
+  dlg.addEventListener('close', () => {
+    LCD.busy = false;
+    if(verify && port){ readMemory(); return; }
+    data ? lcdForView() : LCD.idle('READY'); updateStatus();
+    $('status').innerHTML += ' <b>Written.</b> Press Read from radio to verify.';
+  }, {once: true});
+  dlg.showModal();
+}
+
+function openWriteDialog(){
+  if(!img || !port) return;
+  const chk = checkImage(img), d = data, n = d.changed + d.otherCount;
+  const li = (t, bad) => `<li class="${bad ? 'bad' : ''}">${esc(t)}</li>`;
+  $('wdBody').innerHTML = `<h2 id="wdTitle">Write to radio</h2>
+    <p class="meta">Sends the whole image shown here to the radio and replaces everything in it: ${d.channels} channels,
+      ${n ? `<b>${n} change${n === 1 ? '' : 's'}</b> from the original (${esc(imgInfo)})` : 'no changes from the original'}. It takes about 95 seconds.</p>
+    <ul class="chk">${chk.good.map(t => li(t)).join('')}${chk.bad.map(t => li(t, true)).join('')}</ul>
+    ${chk.bad.length ? '<p class="warn">Writing is blocked until these are fixed. Undo the change that caused them, or Revert all.</p>' : ''}
+    <ol><li>Keep the radio on and the cable in, and leave both alone until the screen here shows CLONE END.</li>
+      <li>If the write fails part-way, power-cycle the radio and write again, or open your backup and write that.</li>
+      <li>Afterwards, press <b>Read from radio</b>: the tool checks the radio against what was written.</li></ol>
+    <div class="btnrow"><button type="button" class="ghost" id="wdBackup">Save backup of the original (.icf)</button></div>
+    <label class="ack"><input type="checkbox" id="wdAck"> <span>I have a backup of what is in the radio now: a .icf or .rx7img saved from a recent read.</span></label>
+    <div class="btnrow"><button type="button" class="hot" id="wdGo" disabled>Write to radio</button>
+      <button type="button" class="ghost" id="wdCancel">Cancel</button></div>`;
+  const dlg = $('wdlg');
+  $('wdAck').onchange = () => { $('wdGo').disabled = !$('wdAck').checked || chk.bad.length > 0; };
+  $('wdBackup').onclick = () => saveBytes('rx7_backup_' + stamp() + '.icf', toIcf(orig));
+  $('wdCancel').onclick = () => dlg.close();
+  $('wdGo').onclick = () => { dlg.close(); writeMemory(img.slice()); };
+  dlg.showModal();
+}
+
+// ====================================================================================
+// Wiring
+// ====================================================================================
+$('btnConnect').onclick = () => connect().catch(e => {
+  log('Connect error: '+e.message);
+  if(/permissions policy|disallowed/i.test(e.message)){
+    log('This view blocks serial ports. Run it locally: start_server.cmd, then open http://127.0.0.1:8080/clone in Chrome or Edge.');
+    $('status').innerHTML = '<span class="warn">This view cannot use serial ports.</span> Open http://127.0.0.1:8080/clone (start_server.cmd) instead.';
+  }
+  $('logbox').open = true;
+  if(port) disconnect();
+});
+$('btnDisconnect').onclick = () => disconnect().catch(e => log('Disconnect error: '+e.message));
+$('btnRead').onclick = readMemory;
+$('btnWrite').onclick = openWriteDialog;
+$('btnSave').onclick = () => img && saveBytes(saveName('.rx7img'), toRx7img(img));
+$('btnSaveIcf').onclick = () => img && saveBytes(saveName('.icf'), toIcf(img));
+let revertArmed = null;
+$('btnRevert').onclick = () => {
+  const b = $('btnRevert');
+  if(!revertArmed){ b.textContent = 'Click again to revert'; revertArmed = setTimeout(() => { revertArmed = null; b.textContent = 'Revert all'; }, 3000); return; }
+  clearTimeout(revertArmed); revertArmed = null; b.textContent = 'Revert all';
+  img.set(orig); closeEditor(true); refresh(); log('Reverted all changes.');
+};
+$('fileIn').onchange = async e => {
+  const f = e.target.files[0]; if(!f) return;
+  try { setImage(parseFile(f.name, await f.arrayBuffer()), f.name); log('Opened '+f.name+'.'); }
+  catch(err){ log('Could not open '+f.name+': '+err.message); $('status').innerHTML = '<span class="warn">Could not open '+esc(f.name)+':</span> '+esc(err.message); }
+  e.target.value = '';
+};
+$('tree').onclick = e => { const b = e.target.closest('button[data-view]'); if(b){ $('q').value = ''; show(b.dataset.view); } };
+function activate(el){
+  const opb = el.closest('button[data-op]'); if(opb){ runOp(opb); return true; }
+  const ch = el.closest('tr[data-rec]'); if(ch) return openEditor(+ch.dataset.rec), true;
+  const ed = el.closest('[data-edit]'); if(!ed) return false;
+  const key = ed.dataset.edit;
+  if(key.startsWith('view:')){ closeEditor(true); show(key.slice(5)); } else openEdit(key);
+  return true;
+}
+$('view').addEventListener('click', e => activate(e.target));
+$('view').addEventListener('keydown', e => { if(e.key === 'Enter' && e.target.matches('tr') && activate(e.target)) e.preventDefault(); });
+$('view').addEventListener('change', e => {
+  const t = e.target;
+  if(t.dataset.set !== undefined){
+    const v = +t.value;
+    if(t.dataset.set === 'fm') put.bits(A.COMMON + 0x23, 0x80, v ? 0x80 : 0); else img[A.COMMON + parseInt(t.dataset.set)] = v;
+    refresh(); log(`Common setting "${t.getAttribute('aria-label')}" set to ${t.options[t.selectedIndex].text}.`);
+  } else if(t.dataset.comment !== undefined){
+    if(/[^\x20-\x7e]/.test(t.value)){ t.value = data.comment; return; }
+    put.str(A.COMMENT, 16, t.value); refresh(); log('Comment changed.');
+  }
+});
+$('editor').addEventListener('input', e => {
+  if(!e.target.closest('#edForm')) return;
+  const m = $('edMsg'); if(m.className === 'ok'){ m.textContent = ''; m.className = ''; }
+  edKey !== null ? lcdForView() : syncEditor();
+});
+$('editor').addEventListener('submit', e => { e.preventDefault(); edKey !== null ? applyGeneric() : applyEdit(); });
+$('editor').addEventListener('click', e => {
+  const opb = e.target.closest('button[data-op]');
+  if(opb) runOp(opb);
+  else if(e.target.id === 'edClose') closeEditor();
+  else if(e.target.id === 'edUndo') edKey !== null ? openEdit(edKey) : openEditor(sel);
+  else if(e.target.id === 'edRestore') edKey !== null ? restoreGeneric() : restoreChannel();
+});
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && (sel !== null || edKey !== null)) closeEditor(); });
+let qTimer;
+$('q').oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(() => { const q = $('q').value; q.trim() ? show('find:'+q) : show('summary'); }, 150); };
+$('btnClearLog').onclick = () => { logLines = []; $('log').textContent = ''; };
+$('btnCopyLog').onclick = () => navigator.clipboard.writeText(logLines.join('\n')).then(() => log('(log copied)'), () => log('(copy refused)'));
+if(navigator.serial) navigator.serial.addEventListener('disconnect', e => { if(port && e.target === port){ log('Cable unplugged.'); disconnect(); } });
+if(!('serial' in navigator)) log('Web Serial is not available here. Reading needs Chrome or Edge on a desktop; opening files works anywhere.');
+
+// Boot: a test image injected by the test harness, else the last image this browser saw
+LCD.idle('NO DATA');
+if(window.__RX7_TEST_B64){
+  setImage(fromB64(window.__RX7_TEST_B64), 'test image', false);
+} else {
+  try {
+    const last = JSON.parse(localStorage.getItem('rx7-last') || 'null');
+    if(last) setImage(fromB64(last.b64), last.info.replace(/ \(restored\)$/, '') + ' (restored)', false, last.o64 ? fromB64(last.o64) : null);
+  } catch(_){}
+}
+window.__rx7 = {LCD, openEditor, openEdit, show, toIcf, ops, BS, checkImage, entries, compareImages, encodeE4, runOp, refresh,
+  get img(){ return img; }, get orig(){ return orig; }, get data(){ return data; }};
+}
+</script>
+</body>
+</html>
