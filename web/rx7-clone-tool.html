@@ -136,6 +136,12 @@ dialog#wdlg::backdrop{background:rgba(5,12,22,.55)}
 .busy{background:var(--accent);color:#fff;border-radius:6px;padding:2px 8px;font-weight:600;font-size:13px}
 .meter{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin:10px 0 4px}
 .meter>div{height:100%;width:0;background:var(--accent);transition:width .15s}
+.scan .spec{grid-column:1/-1}
+#sc_spec{width:100%;height:220px;display:block;border-radius:8px;background:#06101b;cursor:crosshair}
+.spechead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.spechead h3{margin:0}
+.legend{font-size:12px;color:var(--sub);display:flex;gap:14px;align-items:center}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
 .seg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 .seg button[aria-pressed=true]{background:var(--accent)}
 .note{border-left:4px solid var(--accent);background:var(--panel);padding:8px 12px;border-radius:0 8px 8px 0;font-size:14px;margin:0 0 12px}
@@ -160,7 +166,7 @@ dialog#wdlg::backdrop{background:rgba(5,12,22,.55)}
 <body>
 <header class="top">
   <div class="hrow">
-    <h1>IC-RX7 Clone Tool <small style="font-size:12px;font-weight:400;opacity:.7" title="Version of this page. If it is older than expected, press Ctrl+F5.">v2026.12.28-6</small></h1>
+    <h1>IC-RX7 Clone Tool <small style="font-size:12px;font-weight:400;opacity:.7" title="Version of this page. If it is older than expected, press Ctrl+F5.">v2026.12.28-8</small></h1>
     <button id="btnConnect">Connect</button>
     <button id="btnDisconnect" class="ghost" disabled>Disconnect</button>
     <button id="btnRead" class="hot" disabled>Read from radio</button>
@@ -2240,7 +2246,126 @@ const Scanner = (() => {
   async function readFreq(){ const f = answered(await civ([0x03])); if(f && f[4] === 0x03 && f.length >= 11) st.freq = fromBCD(f.slice(5, 10)); }
   async function readMode(){ const f = answered(await civ([0x04])); if(f && f[4] === 0x04) st.mode = CIV_MODE_NAME[f[5]] || '?'; }
   async function readSq(){ const f = answered(await civ([0x15, 0x01])); if(f && f[4] === 0x15) st.sq = f[6] === 0x01; return st.sq; }
-  async function readS(){ const f = answered(await civ([0x15, 0x02])); if(f && f[4] === 0x15 && f.length >= 9) st.s = Math.min(1, (bcdByte(f[6])*100 + bcdByte(f[7])) / 255); }
+  async function readS(){ const f = answered(await civ([0x15, 0x02])); if(f && f[4] === 0x15 && f.length >= 9){ st.s = Math.min(1, (bcdByte(f[6])*100 + bcdByte(f[7])) / 255); specPut(st.freq, st.s); } }
+
+  // ---- spectrum: level per frequency, live (fades) and max hold (stays until cleared) ----
+  const spec = new Map();
+  function specPut(f, s){
+    if(!f) return;
+    let b = spec.get(f); if(!b){ b = {cur:0, t:0, max:0}; spec.set(f, b); }
+    b.cur = s; b.t = Date.now(); if(s > b.max) b.max = s;
+  }
+  // The scan list's frequencies, low to high, one slot each; a jump of more than 1 MHz starts a new band segment.
+  let specIdx = {list:null};
+  function listIndex(){
+    if(specIdx.list !== st.list){
+      const freqs = [...new Set(st.list.map(it => it.freq))].sort((a, b) => a - b), map = new Map(freqs.map((f, i) => [f, i])), segs = [0];
+      for(let i=1; i<freqs.length; i++) if(freqs[i] - freqs[i-1] > 1e6) segs.push(i);
+      specIdx = {list:st.list, freqs, map, segs};
+    }
+    return specIdx;
+  }
+  // The x axis: while scanning, one slot per scanned frequency in frequency order, so a link or a
+  // memory list that spans several bands shows them side by side; otherwise a window around the
+  // tuned frequency, 100 tuning steps wide.
+  function specAxis(W){
+    if(st.scanning && st.list.length){
+      const {freqs, map, segs} = listIndex(), n = freqs.length;
+      return {n, segs, freqs, slotX:i => Math.floor((i + 0.5) / n * W),
+        xOf:f => { const i = map.get(f); return i === undefined ? null : Math.floor((i + 0.5) / n * W); },
+        fAt:x => freqs[Math.min(n - 1, Math.max(0, Math.floor(x / W * n)))]};
+    }
+    const c = st.freq || Math.round(parseFloat(cfg.f) * 1e6) || 145e6, span = Math.max(+cfg.step * 100, 500000), lo = c - span/2;
+    return {n:Math.round(span / +cfg.step), xOf:f => f >= lo && f <= lo + span ? Math.floor((f - lo) / span * (W - 1)) : null, fAt:x => Math.round(lo + x / W * span)};
+  }
+  let specMouse = null;
+  function drawSpec(){
+    const cv = el('sc_spec'); if(!cv) return false;
+    const dpr = window.devicePixelRatio || 1, W = Math.max(50, Math.round(cv.clientWidth * dpr)), H = Math.round(cv.clientHeight * dpr);
+    if(cv.width !== W || cv.height !== H){ cv.width = W; cv.height = H; }
+    const g = cv.getContext('2d'), fs = Math.round(11 * dpr), top = Math.round(18 * dpr), bot = H - Math.round(18 * dpr), ph = bot - top;
+    g.fillStyle = '#06101b'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = 'rgba(127,208,255,.10)'; g.lineWidth = 1;
+    for(let k=0; k<=8; k++){ const y = Math.round(top + ph * k / 8) + .5; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+    for(let k=1; k<10; k++){ const x = Math.round(W * k / 10) + .5; g.beginPath(); g.moveTo(x, top); g.lineTo(x, bot); g.stroke(); }
+    const ax = specAxis(W), live = new Float32Array(W), max = new Float32Array(W), maxF = new Float64Array(W), now = Date.now();
+    for(const [f, b] of spec){
+      const x = ax.xOf(f); if(x === null || x < 0 || x >= W) continue;
+      const v = b.cur * Math.exp(-(now - b.t) / 1500);
+      if(v > live[x]) live[x] = v;
+      if(b.max > max[x]){ max[x] = b.max; maxF[x] = f; }
+    }
+    // draw each reading as a peak about one step wide, as an analyser shows a carrier
+    const sig = Math.max(3 * dpr, W / (ax.n || 100) * 0.45), w = Math.ceil(sig * 2.2);
+    const shape = Array.from({length:2*w + 1}, (_, k) => Math.exp(-(((k - w) / sig) ** 2)));
+    const spread = a => { const o = new Float32Array(W);
+      for(let x=0; x<W; x++){ const v = a[x]; if(v <= 0) continue;
+        for(let d=-w; d<=w; d++){ const y = x + d; if(y >= 0 && y < W){ const s = v * shape[d + w]; if(s > o[y]) o[y] = s; } } }
+      return o; };
+    const L = spread(live), M = spread(max), active = st.mon || st.scanning;
+    const yOf = v => bot - Math.min(1, v) * ph;
+    // live trace over a moving noise floor
+    g.beginPath(); g.moveTo(0, bot);
+    for(let x=0; x<W; x++) g.lineTo(x, yOf(Math.max(L[x], active ? 0.025 + Math.random() * 0.035 : 0.02)));
+    g.lineTo(W, bot); g.closePath();
+    const grad = g.createLinearGradient(0, top, 0, bot); grad.addColorStop(0, 'rgba(255,197,82,.55)'); grad.addColorStop(1, 'rgba(255,197,82,.08)');
+    g.fillStyle = grad; g.fill();
+    g.strokeStyle = '#ffc552'; g.lineWidth = Math.max(1, dpr); g.stroke();
+    // max hold
+    g.strokeStyle = '#ff5a36'; g.lineWidth = Math.max(1.5, 1.5 * dpr); g.beginPath();
+    let pen = false;
+    for(let x=0; x<W; x++){ if(M[x] > 0.01){ pen ? g.lineTo(x, yOf(M[x])) : g.moveTo(x, yOf(M[x])); pen = true; } else pen = false; }
+    g.stroke();
+    // tuned frequency
+    const tx = st.freq ? ax.xOf(st.freq) : null;
+    if(tx !== null){ g.strokeStyle = '#7fd0ff'; g.setLineDash([4 * dpr, 4 * dpr]); g.beginPath(); g.moveTo(tx + .5, top); g.lineTo(tx + .5, bot); g.stroke(); g.setLineDash([]); }
+    // peak labels: the strongest max-hold peaks, kept apart
+    g.font = `600 ${fs}px Inter, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'bottom';
+    const peaks = [];
+    for(let x=0; x<W; x++) if(max[x] > 0.12) peaks.push(x);
+    peaks.sort((a, b) => max[b] - max[a]);
+    const shown = [];
+    for(const x of peaks){ if(shown.length >= 4) break; if(shown.some(s => Math.abs(s - x) < 70 * dpr)) continue; shown.push(x);
+      const lx = Math.min(W - 40 * dpr, Math.max(40 * dpr, x)), ly = Math.max(top + fs, yOf(max[x]) - 4 * dpr);
+      g.fillStyle = '#ff8a6a'; g.fillText(LCD.freqStr(maxF[x]), lx, ly); }
+    // axis labels: always low to high. With several bands, a break line and the start of each band.
+    g.fillStyle = '#9fb3c8'; g.font = `${fs}px Inter, sans-serif`; g.textBaseline = 'alphabetic';
+    const labels = [];
+    if(ax.segs && ax.segs.length > 1){
+      g.strokeStyle = 'rgba(159,179,200,.45)'; g.setLineDash([2 * dpr, 3 * dpr]);
+      for(const i of ax.segs.slice(1)){ const x = Math.floor(i / ax.n * W) + .5; g.beginPath(); g.moveTo(x, top); g.lineTo(x, bot); g.stroke(); }
+      g.setLineDash([]);
+      for(const i of ax.segs) labels.push([Math.floor(i / ax.n * W) + 3 * dpr, ax.freqs[i], 'left']);
+      labels.push([W - 1, ax.freqs[ax.n - 1], 'right']);
+    } else for(let k=0; k<=4; k++){ const x = Math.round((W - 1) * k / 4); labels.push([x, ax.fAt(x), k === 0 ? 'left' : k === 4 ? 'right' : 'center']); }
+    let lastEnd = -Infinity;
+    const endW = g.measureText(LCD.freqStr(ax.fAt(W - 1))).width;
+    for(const [x, f, align] of labels){
+      if(align !== 'right' && x + g.measureText(LCD.freqStr(f)).width > W - endW - 8 * dpr && labels.length > 1) continue;   // keep the end of the scale
+      const t = LCD.freqStr(f), tw = g.measureText(t).width, x0 = align === 'left' ? x : align === 'right' ? x - tw : x - tw/2;
+      if(x0 < lastEnd + 8 * dpr) continue;   // no overlapping labels
+      g.textAlign = align; g.fillText(t, x, H - 4 * dpr); lastEnd = x0 + tw;
+    }
+    g.textAlign = 'left'; g.textBaseline = 'top';
+    g.fillText(st.scanning ? `PC SCAN · ${st.list.length} steps` + (ax.segs && ax.segs.length > 1 ? ` · ${ax.segs.length} bands, shown low to high` : '') : st.mon ? 'MONITOR · ±50 steps around the tuned frequency' : 'Start monitor or a scan', 6 * dpr, 3 * dpr);
+    // pointer read-out
+    if(specMouse !== null){
+      const x = Math.round(specMouse * dpr); g.strokeStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.moveTo(x + .5, top); g.lineTo(x + .5, bot); g.stroke();
+      let best = 0, bf = ax.fAt(x); for(let d=-w; d<=w; d++) if(max[x + d] > best){ best = max[x + d]; bf = maxF[x + d]; }
+      const info = el('sc_specinfo'); if(info) info.textContent = `${LCD.freqStr(bf)} MHz · max hold ${Math.round(best * 255)} of 255`;
+    }
+    return true;
+  }
+  let specTimer = null;
+  function specRun(){
+    if(specTimer) return;
+    specTimer = setInterval(() => { if(current !== 'scan' || !drawSpec()){ clearInterval(specTimer); specTimer = null; } }, reduced ? 500 : 100);
+    const cv = el('sc_spec');
+    if(cv){
+      cv.onmousemove = e => { specMouse = e.offsetX; };
+      cv.onmouseleave = () => { specMouse = null; const info = el('sc_specinfo'); if(info) info.textContent = 'Point at the display to read a frequency and its max hold.'; };
+    }
+  }
   async function setFreq(hz, quiet=false){
     const f = answered(await civ([0x05, ...toBCD(hz)]));
     if(ok(f)){ st.freq = hz; if(!quiet) log(`Scanner: tuned to ${fmt(hz)} MHz.`); return true; }
@@ -2287,13 +2412,13 @@ const Scanner = (() => {
     if(!await setFreq(it.freq, true)) return;
     paint();
     await sleep(cfg.dwell);
-    if(!st.scanning || !await readSq()) { st.s = 0; return; }
+    if(!st.scanning || !await readSq()) { st.s = 0; specPut(it.freq, 0); return; }
     await readS(); openHit(); paint(); paintLog();
     let last = Date.now();
     while(st.scanning && !st.skip){
       await sleep(150);
       if(await readSq()){ last = Date.now(); await readS(); trackHit(); paintLog(); }
-      else { st.s = 0; if(cfg.pause !== 'hold' && Date.now() - last > +cfg.pause) break; }
+      else { st.s = 0; specPut(st.freq, 0); if(cfg.pause !== 'hold' && Date.now() - last > +cfg.pause) break; }
       paint();
     }
     st.skip = false; closeHit();
@@ -2401,7 +2526,7 @@ const Scanner = (() => {
     const search = /^(ps|psl|bs):/.test(String(cfg.src));
     const sel = (id, list, cur) => `<select id="${id}">${list.map(([v, l]) => `<option value="${v}"${String(v) === String(cur) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
     const range = cfg.src === 'range';
-    setTimeout(() => { paint(); paintLog(); });
+    setTimeout(() => { paint(); paintLog(); specRun(); });
     return `<h2>Scanner control</h2>
       <p class="meta">Live control of the radio over CI-V (address 78, 9600 baud) through the clone cable.</p>
       <p class="note"><b>Put the radio in VFO mode first.</b> In memory or scan mode it accepts the commands but keeps listening to its own channel.
@@ -2409,6 +2534,12 @@ const Scanner = (() => {
       ${!port ? '<p class="warn">Press Connect first (9600 baud).</p>' : +$('baud').value !== 9600 ? '<p class="warn">CI-V needs 9600 baud: Disconnect, set Baud to 9600 in the Serial log settings, and Connect again.</p>' : ''}
       <p class="warn" id="sc_msg" hidden></p>
       <div class="scan">
+        <div class="card spec"><div class="spechead"><h3>Spectrum</h3>
+            <span class="legend"><span><i style="background:#ffc552"></i>Live</span><span><i style="background:#ff5a36"></i>Max hold</span><span><i style="background:#7fd0ff"></i>Tuned</span></span>
+            <button type="button" class="ghost" id="sc_specclr">Clear max hold</button></div>
+          <canvas id="sc_spec" role="img" aria-label="Spectrum display: signal level across the scanned frequencies, with max hold"></canvas>
+          <div class="meta" id="sc_specinfo" style="margin:6px 0 0">Signal level across the frequencies being scanned. Peaks stay as a max-hold line. Point at the display to read a frequency.</div>
+        </div>
         <div class="card"><h3>Radio now</h3>
           <div class="live"><span class="big" id="sc_freq">---</span><span class="pill" id="sc_mode">--</span><span class="busy" id="sc_busy" hidden>BUSY</span></div>
           <div class="meter" aria-hidden="true"><div id="sc_meter"></div></div>
@@ -2484,6 +2615,7 @@ const Scanner = (() => {
     if(id === 'sc_stop'){ st.scanning = false; st.skip = false; log('Scanner: PC scan stopped.'); paint(); return true; }
     if(id === 'sc_skip'){ st.skip = true; return true; }
     if(id === 'sc_lock'){ if(st.item){ locked.add(st.item.freq); log(`Scanner: locked out ${fmt(st.item.freq)} MHz.`); } st.skip = true; show('scan', true); return true; }
+    if(id === 'sc_specclr'){ for(const b of spec.values()) b.max = 0; drawSpec(); return true; }
     if(id === 'sc_unlock'){ locked.clear(); show('scan', true); return true; }
     if(id === 'sc_clear'){ hits.length = 0; if(st.hit) st.hit.start = Date.now(), st.hit.t = new Date(); paintLog(); return true; }
     if(id === 'sc_csv'){
@@ -2510,7 +2642,7 @@ const Scanner = (() => {
     start();
   }
 
-  return {view, paint, drawLCD, halt, click, change, tune, scanFrom, active: () => st.mon || st.scanning, state: st, cfg, hits};
+  return {view, paint, drawLCD, drawSpec, spec, halt, click, change, tune, scanFrom, active: () => st.mon || st.scanning, state: st, cfg, hits};
 })();
 
 // ====================================================================================
@@ -2608,7 +2740,7 @@ if(window.__RX7_TEST_B64){
     if(last) setImage(fromB64(last.b64), last.info.replace(/ \(restored\)$/, '') + ' (restored)', false, last.o64 ? fromB64(last.o64) : null);
   } catch(_){}
 }
-window.__rx7 = {LCD, CSV, PSCSV, BSCSV,openImportDialog, openEditor, openEdit, show, toIcf, ops, BS, checkImage, entries, compareImages, encodeE4, runOp, refresh,
+window.__rx7 = {LCD, Scanner, CSV, PSCSV, BSCSV,openImportDialog, openEditor, openEdit, show, toIcf, ops, BS, checkImage, entries, compareImages, encodeE4, runOp, refresh,
   get img(){ return img; }, get orig(){ return orig; }, get data(){ return data; }};
 }
 </script>
