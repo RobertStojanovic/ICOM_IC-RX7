@@ -10,6 +10,8 @@ Tools for reading, viewing, editing and writing the memory of the Icom IC-RX7 re
 - Edits channels, groups, categories, search banks and Basic Search bands, including adding, deleting and moving entries.
 - Opens and saves CS-RX7 `.icf` files and raw `.rx7img` images.
 - Writes back to the radio (clone in) after consistency checks and a backup prompt, then reads the radio again to verify.
+- Exports and imports CSV for memory channels (whole memory, a category or a group), Program Search banks and links, and Basic Search bands. Imports are checked row by row and show a summary of what changes before anything is applied.
+- Scanner control over CI-V (address 78, 9600 baud, radio in VFO mode): live frequency, mode, signal and busy display; tuning; and PC scans of a frequency range, memory channels, Program Search banks or links, or Basic Search bands, with an activity log you can save as CSV.
 
 Run it locally, since Web Serial needs a local or secure origin:
 

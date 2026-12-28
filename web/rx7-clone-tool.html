@@ -24,7 +24,7 @@ button.ghost,.btn.ghost{background:transparent;color:inherit;box-shadow:inset 0 
 button.hot{background:var(--accent);color:#fff}
 button:disabled{opacity:.4;cursor:not-allowed}
 button:focus-visible,.btn:focus-within,select:focus-visible,input:focus-visible,nav button:focus-visible,tr:focus-visible,#lcd:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-select,input[type=search],input[type=text]{font:16px Inter,sans-serif;min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;width:100%}
+select,input[type=search],input[type=text],input[type=number]{font:16px Inter,sans-serif;min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;width:100%}
 select:disabled,input:disabled{opacity:.45}
 input[type=search]{width:auto}
 input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
@@ -125,6 +125,20 @@ dialog#wdlg::backdrop{background:rgba(5,12,22,.55)}
 #wdlg ul.chk li.bad{color:var(--bad)}
 #wdlg label.ack{display:flex;gap:10px;align-items:flex-start;margin:12px 0;font-size:15px}
 #wdlg ol{padding-left:20px;font-size:14px;color:var(--sub)}
+.scan{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px;margin:8px 0 18px;align-items:start}
+.scan label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--sub);font-weight:600;margin-bottom:8px}
+.scan label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-weight:400;font-size:14px;min-height:36px}
+.scan .two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.scan .inl{display:flex;gap:8px;align-items:flex-end}
+.scan .inl label{flex:1}
+.scan .inl button{margin-bottom:8px}
+.live{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;min-height:44px}
+.busy{background:var(--accent);color:#fff;border-radius:6px;padding:2px 8px;font-weight:600;font-size:13px}
+.meter{height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin:10px 0 4px}
+.meter>div{height:100%;width:0;background:var(--accent);transition:width .15s}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.seg button[aria-pressed=true]{background:var(--accent)}
+.note{border-left:4px solid var(--accent);background:var(--panel);padding:8px 12px;border-radius:0 8px 8px 0;font-size:14px;margin:0 0 12px}
 #log{font:12px/1.4 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-all;max-height:30vh;overflow:auto;margin:0;padding:8px 16px 14px}
 
 @media(max-width:1100px){.app.editing{grid-template-columns:290px minmax(0,1fr)}
@@ -146,11 +160,12 @@ dialog#wdlg::backdrop{background:rgba(5,12,22,.55)}
 <body>
 <header class="top">
   <div class="hrow">
-    <h1>IC-RX7 Clone Tool</h1>
+    <h1>IC-RX7 Clone Tool <small style="font-size:12px;font-weight:400;opacity:.7" title="Version of this page. If it is older than expected, press Ctrl+F5.">v2026.12.28-6</small></h1>
     <button id="btnConnect">Connect</button>
     <button id="btnDisconnect" class="ghost" disabled>Disconnect</button>
     <button id="btnRead" class="hot" disabled>Read from radio</button>
     <button id="btnWrite" class="ghost" disabled>Write to radio</button>
+    <button id="btnScanner" class="ghost">Scanner control</button>
     <label class="btn ghost" for="fileIn">Open file<input type="file" id="fileIn" accept=".rx7img,.icf"></label>
     <button id="btnSave" class="ghost" disabled>Save .rx7img</button>
     <button id="btnSaveIcf" class="ghost" disabled>Save .icf</button>
@@ -194,6 +209,7 @@ dialog#wdlg::backdrop{background:rgba(5,12,22,.55)}
   </div>
   <pre id="log">Ready.</pre>
 </details>
+<input type="file" id="csvIn" accept=".csv,text/csv" aria-label="CSV file to import" tabindex="-1">
 <dialog id="wdlg" aria-labelledby="wdTitle"><div class="wd" id="wdBody"></div></dialog>
 
 <script>
@@ -260,10 +276,19 @@ const FONT = {' ':'00000000000000',
   '(':'02040808080402',')':'08040202020408','?':'0E110102040004',"'":'0C040800000000','!':'04040404040004',
   '#':'0A0A1F0A1F0A0A','*':'0004150E150400','=':'00001F001F0000','_':'0000000000001F'};
 const NARROW = ".:,'!";
-const RADIO_ICON = ['..#.........','..#.........','..#....##...','..#....##...','.##########.','#..........#',
-  '#.########.#','#.#......#.#','#.#......#.#','#.########.#','#..........#','#...####...#','#..#.##.#..#',
-  '#...####...#','#..........#','#.##.##.##.#','#..........#','#.##.##.##.#','#..........#','#.##.##.##.#',
-  '#..........#','#.##.##.##.#','#..........#','.##########.'];
+// Lowercase glyphs, used only where the radio itself shows lowercase (the "Master" tag).
+const LOWER = {a:'00000E010F110F',e:'00000E111F100E',r:'00001619101010',s:'00000F100E011E',t:'08081C08080906'};
+// Clone screens follow the IC-RX7 manual: CLONE OUT = this radio (big) -> another radio,
+// CLONE IN = PC + radio -> this radio (big).
+const RADIO_BIG = ['.##.............','.##.............','.##.............','.##.............','.##......###....',
+  '.##......###....','.##############.','#..............#','#.############.#','#.#..........#.#','#.#..........#.#',
+  '#.#..........#.#','#.############.#','#..............#','#.##..####..##.#','#.##.##..##.##.#','#....##..##....#',
+  '#.##..####..##.#','#..............#','#.###.####.###.#','#..............#','#.###.####.###.#','#..............#',
+  '#.###.####.###.#','#..............#','#.###.####.###.#','#..............#','#.###.####.###.#','#..............#',
+  '#..............#','.##############.'];
+const RADIO_SMALL = ['.#........','.#........','.#........','.#....##..','.########.','#........#','#.######.#',
+  '#.#....#.#','#.######.#','#........#','#..####..#','#.#.##.#.#','#..####..#','#........#','#.#.##.#.#',
+  '#........#','#.#.##.#.#','#........#','#.#.##.#.#','#........#','#.#.##.#.#','#........#','.########.'];
 
 const LCD = (() => {
   const W = 132, H = 64, S = 4, P = 10, cv = $('lcd'), cx = cv.getContext('2d');
@@ -275,9 +300,10 @@ const LCD = (() => {
   const vline = (x, y, h) => { for(let j=0; j<h; j++) px(x, y+j); };
   const rect = (x, y, w, h, fill) => { for(let j=0; j<h; j++) for(let i=0; i<w; i++) if(fill || !j || j === h-1 || !i || i === w-1) px(x+i, y+j); };
   const adv = (ch, s, bold) => (NARROW.includes(ch) ? 3 : 6)*s + (bold ? 1 : 0);
+  let mixed = false;
   function text(str, x, y, s=1, bold=false){
     for(const ch of String(str)){
-      const g = FONT[ch] || FONT[ch.toUpperCase()] || FONT['?'], sh = NARROW.includes(ch) ? 1 : 0;
+      const g = (mixed && LOWER[ch]) || FONT[ch] || FONT[ch.toUpperCase()] || FONT['?'], sh = NARROW.includes(ch) ? 1 : 0;
       for(let r=0; r<7; r++){
         const bits = parseInt(g.substr(2*r, 2), 16);
         for(let c=0; c<5; c++) if(bits & (16 >> c))
@@ -298,21 +324,28 @@ const LCD = (() => {
   }
   function inverse(str, x, y){ rect(x, y, textW(str) + 5, 10); text(str, x+3, y+2); return x + textW(str) + 8; }
   function bitmap(rows, x, y){ rows.forEach((r, j) => { for(let i=0; i<r.length; i++) if(r[i] === '#') px(x+i, y+j); }); }
-  function computer(x, y){
-    rect(x+3, y, 24, 17);
-    for(let j=2; j<15; j++) for(let i=5; i<25; i++) if((i + j) % 3 === 0 && i - 5 > j - 1) px(x+i, y+j);
-    rect(x+12, y+17, 6, 2, true);
-    hline(x+5, y+19, 22); hline(x, y+24, 32);
-    for(let j=0; j<6; j++){ px(x+5-j, y+19+j); px(x+26+j, y+19+j); }
-    for(let j=2; j<5; j++) for(let i=x+6-j; i<x+26+j; i+=2) px(i + (j % 2), y+19+j);
+  function laptop(x, y){
+    rect(x+4, y, 19, 12); rect(x+6, y+2, 15, 8);
+    hline(x+3, y+12, 21); hline(x, y+16, 27);
+    for(let j=1; j<4; j++){ px(x+3 - Math.round(j*3/4), y+12+j); px(x+23 + Math.round(j*3/4), y+12+j); }
+    for(let j=13; j<16; j++) for(let i=x+5-(j-13); i<x+23+(j-13); i+=2) px(i + (j % 2), y+j);
   }
-  function chevron(x, y, solid, left){
-    for(let j=0; j<11; j++){ let d = j <= 5 ? j : 10-j; if(left) d = 5-d; for(let k=0; k<5; k++) if(solid || (x+d+k+y+j) % 2 === 0) px(x+d+k, y+j); }
+  // Outlined ">" like the manual; filled when "lit" by the progress animation.
+  function chevron(x, y, solid){
+    for(let j=0; j<11; j++){ const d = j <= 5 ? j : 10-j;
+      for(let k=0; k<4; k++) if(solid || k === 0 || k === 3 || j === 0 || j === 10) px(x+d+k, y+j); }
   }
-  function cloneScene(solidCount, toRadio=false){
-    bitmap(RADIO_ICON, 12, 16);
-    for(let i=0; i<3; i++) chevron(40 + 11*i, 22, toRadio ? 2-i < solidCount : i < solidCount, toRadio);
-    computer(86, 15);
+  function cloneScene(lit, toRadio=false, master=true){
+    if(toRadio){
+      laptop(4, 28); bitmap(RADIO_SMALL, 37, 20);
+      for(let i=0; i<4; i++) chevron(53 + 10*i, 30, i < lit);
+      bitmap(RADIO_BIG, 103, 13);
+    } else {
+      if(master){ mixed = true; rect(1, 13, textW('Master') + 5, 10, true); ink = 0; text('Master', 4, 15); ink = 1; mixed = false; }
+      bitmap(RADIO_BIG, 44, 13);
+      for(let i=0; i<4; i++) chevron(64 + 10*i, 30, i < lit);
+      bitmap(RADIO_SMALL, 110, 20);
+    }
   }
   function bar(p){
     rect(6, 50, 120, 7);
@@ -341,12 +374,12 @@ const LCD = (() => {
   const freqStr = hz => { let s = (hz/1e6).toFixed(6); while(s.endsWith('0') && s.length - s.indexOf('.') > 4) s = s.slice(0, -1); return s; };
   return {
     freqStr,
-    idle(msg){ set(() => { title('IC-RX7'); cloneScene(0); center(msg, 52, 1, true); }, 'IC-RX7, '+msg); },
+    idle(msg){ set(() => { title('IC-RX7'); cloneScene(0, true); center(msg, 52, 1, true); }, 'IC-RX7, '+msg); },
     clone(getP, toRadio=false){ const t = toRadio ? 'CLONE IN' : 'CLONE OUT';
-      set(f => { title(t); const p = getP(); cloneScene(p >= 1 || reduced ? 3 : f % 4, toRadio); bar(p); }, t + ' in progress', true); },
+      set(f => { title(t); const p = getP(); cloneScene(p >= 1 || reduced ? 4 : f % 5, toRadio); bar(p); }, t + ' in progress', true); },
     end(toRadio=false, restart=false){ const t = toRadio ? 'CLONE IN' : 'CLONE OUT';
       const boxAt = (s, y) => inverse(s, Math.round((W - textW(s) - 4)/2), y);
-      set(f => { title(t); cloneScene(3, toRadio);
+      set(f => { title(t); cloneScene(4, toRadio);
         if(restart && !reduced && Math.floor(f/6) % 2) { center('TURN RADIO', 44, 1, true); center('OFF AND ON', 54, 1, true); }
         else { boxAt('CLONE END', 45); if(restart && reduced) center('TURN RADIO OFF/ON', 57); }
       }, 'Clone end' + (restart ? '. Turn the radio off and on again.' : ''), restart); },
@@ -367,6 +400,17 @@ const LCD = (() => {
         let x = 2, y = 43;
         for(const t of tk){ if(x + textW(t) + 5 > W){ x = 2; y += 11; } if(y > 54) break; x = inverse(t, x, y); }
       }, `${gname} channel ${c.ch}, ${freqStr(c.freq)} MHz, ${c.name}, ${tk.join(' ')}`);
+    },
+    live(st){   // st: {title, freq (Hz or null), mode, name, s (0..1), busy, foot}
+      set(() => {
+        title(st.title, st.mode || '');
+        center(st.freq ? freqStr(st.freq) : '---.---', 14, 2);
+        if(st.name) center(fit(st.name, W-4), 33);
+        rect(4, 46, 84, 8);
+        rect(5, 47, Math.round(82*Math.max(0, Math.min(1, st.s || 0))), 6, true);
+        for(let k=1; k<5; k++) vline(4 + 17*k, 44, 2);
+        if(st.busy) inverse('BUSY', 95, 45); else if(st.foot) text(fit(st.foot, W-94), 94, 47);
+      }, `${st.title}: ${st.freq ? freqStr(st.freq) + ' MHz' : 'no frequency'} ${st.mode || ''} ${st.name || ''} ${st.busy ? 'busy' : ''}`);
     },
     busy: false,
   };
@@ -754,6 +798,7 @@ const edAttr = (key, changed) => `data-edit="${esc(key)}" tabindex="0" class="cl
 const edBtn = (key, label) => `<button type="button" class="ghost" data-edit="${esc(key)}">${esc(label)}</button>`;
 const opBtn = (op, label, danger=false) => `<button type="button" class="${danger ? 'danger' : 'ghost'}" data-op="${esc(op)}">${esc(label)}</button>`;
 const btnRow = (...b) => `<div class="btnrow">${b.join('')}</div>`;
+const scanBtn = (src, label) => `<button type="button" class="ghost" data-scan="${esc(src)}" title="Open Scanner control and PC-scan these channels (radio in VFO mode)">${esc(label)}</button>`;
 const onCol = (label, fn, word='ON') => [label, r => fn(r) ? word : '', 'on'];
 const CH_COLS = [
   ['CH','ch','dim'], ['Name','name','name'], ['Number','number'], onCol('Skip', r => r.nskip, 'Skip'),
@@ -771,7 +816,7 @@ const views = {
       <div class="meta">channels in ${c.groups.length} group${c.groups.length>1?'s':''}</div>
       ${c.groups.map(g => `<span class="pill">${esc(g.name)} ${g.chans.length}</span>`).join('')}</div>`).join('');
     return `<h2>${d.channels} memory channels</h2><p class="meta">${esc(imgInfo)} · ${1600-d.channels} free · comment "${esc(d.comment)}"</p>
-      ${btnRow(opBtn('addcat', 'Add category'), opBtn('addband', 'Add Basic Search band'))}
+      ${btnRow(opBtn('addcat', 'Add category'), opBtn('addband', 'Add Basic Search band'), csvButtons('all'))}
       <div class="cards">${used}
       <div class="card"><h3>Program Search</h3><div class="big">25</div><div class="meta">banks, ${d.links.length} links</div></div>
       <div class="card"><h3>Basic Search</h3><div class="big">${d.bands.length}</div><div class="meta">bands, ${d.bands.reduce((n,b) => n+b.chans.length, 0)} channels</div></div>
@@ -781,7 +826,7 @@ const views = {
     const c = data.cats.find(c => c.i == i);
     const nch = c.groups.reduce((n, g) => n + g.chans.length, 0);
     return `<h2>${esc(c.name)}</h2><p class="meta">Category · ${c.groups.length} groups · click a group to edit it</p>` +
-      btnRow(edBtn('cat:'+c.i, 'Rename category'), opBtn('addgrp:'+c.i, 'Add group'), opBtn('delcat:'+c.i, `Delete category and its ${nch} channel${nch === 1 ? '' : 's'}`, true)) +
+      btnRow(scanBtn('cat:'+c.i, 'Scan this category'), edBtn('cat:'+c.i, 'Rename category'), opBtn('addgrp:'+c.i, 'Add group'), csvButtons('cat:'+c.i), opBtn('delcat:'+c.i, `Delete category and its ${nch} channel${nch === 1 ? '' : 's'}`, true)) +
       table([['No.', g => c.groups.indexOf(g), 'dim'], ['Group','name','name'], ['Channels', g => g.chans.length, 'num'],
         ['Direct key','key'], onCol('Link', g => g.link), onCol('Skip', g => g.skip, 'Skip')], c.groups, g => edAttr('grp:'+g.i, g.changed));
   },
@@ -789,16 +834,19 @@ const views = {
     const g = data.groups.get(+i), c = data.cats.find(c => c.i === g.cat);
     const attrs = [g.key && 'Direct key '+g.key, g.link && 'Link', g.skip && 'Skip'].filter(Boolean).join(' · ');
     return `<h2>${esc(g.name)}</h2><p class="meta">${esc(c.name)} · ${g.chans.length} channels${attrs ? ' · '+esc(attrs) : ''} · click a row to edit</p>` +
-      btnRow(opBtn('addch:'+g.i, 'Add channel'), edBtn('grp:'+g.i, 'Edit group'),
+      btnRow(scanBtn('grp:'+g.i, 'Scan this group'), opBtn('addch:'+g.i, 'Add channel'), edBtn('grp:'+g.i, 'Edit group'), csvButtons('grp:'+g.i),
         opBtn('delgrp:'+g.i, `Delete group and its ${g.chans.length} channel${g.chans.length === 1 ? '' : 's'}`, true)) + table(CH_COLS, g.chans, chAttr);
   },
-  ps(){ return `<h2>Program Search</h2><p class="meta">25 banks · click a bank to edit it</p>` + table(PS_COLS, data.ps, b => edAttr('ps:'+b.i, b.changed)); },
+  ps(){ return `<h2>Program Search</h2><p class="meta">25 banks · click a bank to edit it, or Scan to PC-scan it in Scanner control</p>` + btnRow(csvButtons('ps')) +
+    (k => table([...PS_COLS, ['', () => '', 'scancol']], data.ps, b => edAttr('ps:'+b.i, b.changed))
+      .replace(/<td class="scancol"><\/td>/g, () => `<td class="scancol">${scanBtn('ps:' + k++, 'Scan')}</td>`))(0); },
   psl(i){
     if(i === undefined) return `<h2>Program Search Link</h2><p class="meta">10 links · click a link to rename it or choose its banks</p>` +
       table([['No.','i','dim'], ['Name','name','name'], ['Banks', l => l.banks.length, 'num'], ['Members', l => l.banks.map(b => b.name).join(', ')]],
         data.links, l => edAttr('psl:'+l.i, l.changed));
     const l = data.links[+i];
-    return `<h2>${esc(l.name)}</h2><p class="meta">Program Search Link ${l.i} · ${l.banks.length} banks</p>` + edBtn('psl:'+l.i, 'Edit link') +
+    return `<h2>${esc(l.name)}</h2><p class="meta">Program Search Link ${l.i} · ${l.banks.length} banks</p>` +
+      btnRow(scanBtn('psl:'+l.i, 'Scan this link'), edBtn('psl:'+l.i, 'Edit link'), csvButtons('psl:'+l.i)) +
       table(PS_COLS, l.banks, b => edAttr('ps:'+b.i, b.changed));
   },
   aw(){
@@ -808,7 +856,7 @@ const views = {
   bs(i){
     const b = data.bands.find(b => b.i == i);
     let h = `<h2>${esc(b.name)}</h2><p class="meta">Basic Search · ${b.ranges.length} search ranges · ${b.chans.length} channels · click a row to edit or delete it</p>` +
-      btnRow(edBtn('bsn:'+b.i, 'Rename band'), opBtn('addbsr:'+b.i, 'Add search range'), opBtn('addbsc:'+b.i, 'Add channel'), opBtn('delband:'+b.i, 'Delete band', true));
+      btnRow(scanBtn('bs:'+b.i, 'Scan this band'), edBtn('bsn:'+b.i, 'Rename band'), opBtn('addbsr:'+b.i, 'Add search range'), opBtn('addbsc:'+b.i, 'Add channel'), csvButtons('bs:'+b.i), opBtn('delband:'+b.i, 'Delete band', true));
     if(b.ranges.length) h += '<h3 style="margin:12px 0 8px">Program Search</h3>' + table([['No.','k','dim'],
       ['Freq low', r => mhz(r.lo), 'num'], ['Freq high', r => mhz(r.hi), 'num'], ['TS','ts'], ['Mode','mode']], b.ranges, r => edAttr(`bsr:${b.i}:${r.k}`, r.changed));
     if(b.chans.length) h += '<h3 style="margin:16px 0 8px">CH Search</h3>' + table([['CH','k','dim'],
@@ -842,6 +890,7 @@ const views = {
       `<h3 style="margin:16px 0 8px">Groups, search and settings (${others.length})</h3>` +
       (others.length ? table([['What','what'], ['Item','name','name']], others, r => r.key ? edAttr(r.key, true) : 'class="chg"') : '<p class="meta">None.</p>');
   },
+  scan(){ return Scanner.view(); },
   find(q){
     const t = q.trim().toLowerCase(), hits = [];
     for(const g of data.groups.values()) for(const c of g.chans)
@@ -863,13 +912,13 @@ function treeHTML(){
     b('psl', 'Program Search Link', 10) + '<ul>' + d.links.map(l => b('psl:'+l.i, l.i+': '+l.name) + '</li>').join('') + '</ul></li>' +
     b('aw', 'Auto Write CH', d.aw.length) + '</li>' +
     '<li class="sec">Basic Search</li>' + d.bands.map(x => b('bs:'+x.i, x.name, x.ranges.length + x.chans.length) + '</li>').join('') +
-    '<li class="sec">Radio</li>' + b('common', 'Common Setting') + '</li>' + b('vfo', 'Band VFOs', 12) + '</li></ul>';
+    '<li class="sec">Radio</li>' + b('scan', 'Scanner control') + '</li>' + b('common', 'Common Setting') + '</li>' + b('vfo', 'Band VFOs', 12) + '</li></ul>';
 }
 
 function markTree(){ for(const el of document.querySelectorAll('nav button')) el.setAttribute('aria-current', el.dataset.view === current); }
 
 function show(view, keepScroll=false){
-  if(!data) return;
+  if(!data && view !== 'scan') return;
   if(!views[view.split(':')[0]]) view = 'summary';
   const sc = document.querySelector('#view .scroll'), pos = [$('view').scrollTop, sc ? sc.scrollTop : 0, sc ? sc.scrollLeft : 0];
   current = view;
@@ -887,7 +936,9 @@ function show(view, keepScroll=false){
 }
 
 function lcdForView(){
-  if(LCD.busy || !data) return;
+  if(LCD.busy) return;
+  if(Scanner.active() || current === 'scan') return Scanner.drawLCD();
+  if(!data) return;
   if(sel !== null){ const pv = editorPreview(); if(pv) return LCD.channel(pv.c, pv.gname); }
   if(edKey !== null && $('edForm')){ const spec = specFor(edKey); if(spec) return LCD.info(...spec.lcd(readGeneric(spec).v)); }
   const [k, arg] = current.split(/:(.*)/s);
@@ -907,7 +958,7 @@ function setImage(u8, info, remember=true, base=null){
   $('btnSave').disabled = false; $('btnSaveIcf').disabled = false; $('q').disabled = false;
   updateStatus();
   const h = location.hash.slice(1);
-  show(['summary','ps','psl','aw','common','vfo','changes'].includes(h) ? h : 'summary');
+  show(['summary','ps','psl','aw','common','vfo','changes','scan'].includes(h) ? h : 'summary');
   if(remember) persist();
 }
 
@@ -1143,6 +1194,428 @@ function runOp(btn){
 }
 
 // ====================================================================================
+// CSV export / import of memory channels: the whole memory, a category or a group.
+// Import replaces that scope's channels with the file's rows. A channel whose name and
+// frequency match one already there keeps its name slot, so re-importing an unchanged file
+// changes nothing. The Raw column carries bits the other columns don't show.
+// ====================================================================================
+const CSV_HEAD = ['Category','Group','CH','Name','Number','Frequency (MHz)','Mode','TS','DUP','Offset (MHz)','Tone','TSQL (Hz)',
+  'DTCS','DTCS polarity','Scan skip','Skip','ATT','PRIO','Stop beep','VSC','Raw'];
+const CSV = {
+  scopeName(scope){
+    const [k, a] = scope.split(':');
+    if(k === 'cat') return 'category ' + data.cats.find(c => c.i === +a).name;
+    if(k === 'grp') return 'group ' + data.groups.get(+a).name;
+    return 'the whole memory';
+  },
+  inScope(scope, e){ const [k, a] = scope.split(':'); return k === 'cat' ? e.cat === +a : k === 'grp' ? e.g === +a : true; },
+  export(scope){
+    const text = this.text(scope), n = text.split('\r\n').length - 2;
+    const label = scope === 'all' ? 'all' : this.scopeName(scope).replace(/^\w+ /, '');
+    saveBytes(`rx7_${label.replace(/[^\w.-]+/g, '_')}_${stamp()}.csv`, new TextEncoder().encode(text));
+    log(`Exported ${n} channels of ${this.scopeName(scope)} to CSV.`);
+  },
+  text(scope){
+    const q = s => /[",\r\n]/.test(s) || /^\s|\s$/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    const on = x => x ? 'ON' : '';
+    const rows = [CSV_HEAD];
+    for(const c of data.cats) for(const g of c.groups) for(const ch of g.chans){
+      if(!this.inScope(scope, {cat:c.i, g:g.i})) continue;
+      rows.push([c.name, g.name, ch.ch, ch.name, ch.number, mhz(ch.freq), ch.mode, ch.ts, {'-DUP':'DUP-','+DUP':'DUP+'}[ch.dup] || '',
+        mhz(ch.offset), ch.tone, ch.ctcss.toFixed(1), ch.dtcs, ch.pol, ch.scan, on(ch.nskip), on(ch.att), on(ch.prio), on(ch.beep), on(ch.vsc),
+        'x' + hex(img.subarray(14*ch.rec, 14*ch.rec + 14)).replace(/ /g, '')].map(v => q(String(v ?? ''))));
+    }
+    return rows.map(r => r.join(',')).join('\r\n') + '\r\n';
+  },
+  parse(text){   // RFC 4180, with Excel's habits (BOM, ; separator, CRLF)
+    text = text.replace(/^\uFEFF/, '');
+    const first = text.split(/\r?\n/, 1)[0], sep = (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ';' : ',';
+    const rows = []; let row = [], f = '', i = 0, inQ = false;
+    while(i < text.length){
+      const c = text[i];
+      if(inQ){ if(c === '"'){ if(text[i+1] === '"'){ f += '"'; i++; } else inQ = false; } else f += c; }
+      else if(c === '"') inQ = true;
+      else if(c === sep){ row.push(f); f = ''; }
+      else if(c === '\n' || c === '\r'){ if(c === '\r' && text[i+1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+      else f += c;
+      i++;
+    }
+    if(f !== '' || row.length){ row.push(f); rows.push(row); }
+    return rows.filter(r => r.some(x => x.trim() !== ''));
+  },
+  // Reads the file into a plan; nothing changes until apply(plan).
+  plan(scope, text, fileName){
+    const rows = this.parse(text), errs = [];
+    if(rows.length < 2) return {errs:['The file has no channel rows under the header row.']};
+    const norm = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const alias = {category:'cat', cat:'cat', group:'grp', grp:'grp', ch:'ch', name:'name', number:'num', no:'num',
+      frequencymhz:'freq', frequency:'freq', freq:'freq', frequencyhz:'freqhz', mode:'mode', ts:'ts', step:'ts', tuningstep:'ts',
+      dup:'dup', duplex:'dup', offsetmhz:'off', offset:'off', tone:'tone', tsqlhz:'ctcss', tsql:'ctcss', ctcss:'ctcss', tsqlfreq:'ctcss',
+      dtcs:'dtcs', dtcscode:'dtcs', dtcspolarity:'pol', polarity:'pol', scanskip:'scan', skip:'nskip', nameskip:'nskip',
+      att:'att', prio:'prio', priority:'prio', stopbeep:'beep', beep:'beep', vsc:'vsc', raw:'raw'};
+    const col = {};
+    rows[0].forEach((h, i) => { const k = alias[norm(h)]; if(k && col[k] === undefined) col[k] = i; });
+    if(col.freq === undefined && col.freqhz === undefined) return {errs:['No "Frequency (MHz)" column in the header row. Export a CSV first to see the layout.']};
+    const [sk, sa] = scope.split(':');
+    if(sk === 'all' && col.cat === undefined) errs.push('Importing the whole memory needs a Category column.');
+    if(sk !== 'grp' && col.grp === undefined) errs.push('Importing a category or the whole memory needs a Group column.');
+    if(errs.length) return {errs};
+
+    const bool = (s, r, label) => { s = s.trim().toLowerCase(); if(['','off','no','n','false','0','-'].includes(s)) return false;
+      if(['on','yes','y','true','1','x','✓'].includes(s)) return true; r.push(`${label} "${s}" should be ON or empty`); return false; };
+    const ascii = (s, max, label, r) => { s = s.replace(/\s+$/, ''); if(/[^\x20-\x7e]/.test(s)) r.push(`${label} has characters the radio can't show`);
+      if(s.length > max) r.push(`${label} "${s}" is longer than ${max} characters`); return s; };
+    const out = [];
+    for(let n = 1; n < rows.length; n++){
+      const row = rows[n], cell = k => col[k] === undefined ? undefined : (row[col[k]] ?? '').trim(), r = [];
+      const rawHex = (cell('raw') || '').replace(/^x/i, '').replace(/\s/g, '');
+      const base = /^[0-9a-f]{28}$/i.test(rawHex) ? Uint8Array.from(rawHex.match(/../g), h => parseInt(h, 16)) : Uint8Array.from(BLANK_REC);
+      const was = decodeRaw(base);
+      const v = Object.assign({}, was);
+      let fs = cell('freq');
+      if(fs === undefined || fs === ''){ const hz = cell('freqhz'); fs = hz ? String(+hz / 1e6) : ''; }
+      fs = (fs || '').replace(',', '.');
+      v.freq = Math.round(parseFloat(fs) * 1e6);
+      if(!/^\d+(\.\d+)?$/.test(fs) || !(v.freq >= 150000 && v.freq <= 1300000000)) r.push(`frequency "${fs}" must be 0.150 to 1300 MHz`);
+      const m = cell('mode'); if(m !== undefined && m !== ''){ const i = ['FM','WFM','AM'].indexOf(m.toUpperCase()); if(i < 0) r.push(`mode "${m}" must be FM, WFM or AM`); else v.mode = i; }
+      const t = cell('ts'); if(t !== undefined && t !== ''){ const x = parseFloat(t.replace(',', '.')); const i = STEPS.slice(0,15).findIndex(s => Math.abs(parseFloat(s) - x) < 0.001);
+        if(i < 0) r.push(`TS "${t}" is not a step the radio has (${STEPS.slice(0,15).join(', ')})`); else v.ts = i; }
+      const d = cell('dup'); if(d !== undefined){ const s = d.toLowerCase().replace(/\s/g, '');
+        const i = ['','off','none','simplex'].includes(s) ? 0 : ['-','-dup','dup-','minus'].includes(s) ? 1 : ['+','+dup','dup+','plus'].includes(s) ? 2 : -1;
+        if(i < 0) r.push(`DUP "${d}" should be empty, DUP- or DUP+`); else v.dup = i; }
+      const o = cell('off'); if(o !== undefined && o !== ''){ const x = Math.round(parseFloat(o.replace(',', '.')) * 1e6);
+        if(!(x >= 0 && x <= 999999999)) r.push(`offset "${o}" must be below 1000 MHz`); else v.offset = x; }
+      const tn = cell('tone'); if(tn !== undefined){ const s = tn.toLowerCase();
+        const i = ['','off','none'].includes(s) ? 0 : ['tsql','ctcss'].includes(s) ? 2 : ['dtcs','dcs'].includes(s) ? 5 : -1;
+        if(i < 0) r.push(`tone "${tn}" should be empty, TSQL or DTCS`); else v.tone = i; }
+      const ct = cell('ctcss'); if(ct !== undefined && ct !== ''){ const x = parseFloat(ct.replace(',', '.')), i = CTCSS.findIndex(c => Math.abs(c - x) < 0.05);
+        if(i < 0) r.push(`TSQL "${ct}" is not a standard tone`); else v.ctcss = i; }
+      const dc = cell('dtcs'); if(dc !== undefined && dc !== ''){ const i = DTCS.indexOf(parseInt(dc.replace(/^d/i, ''), 10));
+        if(i < 0) r.push(`DTCS "${dc}" is not a standard code`); else v.dtcs = i; }
+      const p = cell('pol'); if(p !== undefined){ const s = p.toLowerCase();
+        if(['','normal','n'].includes(s)) v.pol = 0; else if(['reverse','r','inverted'].includes(s)) v.pol = 1; else r.push(`DTCS polarity "${p}" should be Normal or Reverse`); }
+      const sc = cell('scan'); if(sc !== undefined){ const s = sc.toLowerCase();
+        v.scan = ['','off','no'].includes(s) ? '' : s === 'skip' ? 'Skip' : ['pskip','p'].includes(s) ? 'PSkip' : (r.push(`scan skip "${sc}" should be empty, Skip or PSkip`), ''); }
+      for(const [k, label] of [['nskip','Skip'],['att','ATT'],['prio','PRIO'],['beep','Stop beep'],['vsc','VSC']]){ const s = cell(k); if(s !== undefined) v[k] = bool(s, r, label); }
+      const keep = k => col[k] === undefined ? '' : (row[col[k]] ?? '');   // leading spaces are part of the name
+      const name = ascii(keep('name'), 16, 'name', r), number = ascii(keep('num'), 3, 'number', r);
+      const cat = sk === 'all' ? ascii(cell('cat') || '', 16, 'category', r) : null;
+      const grp = sk === 'grp' ? null : ascii(cell('grp') || '', 16, 'group', r);
+      if(sk === 'all' && !cat) r.push('category is empty');
+      if(sk !== 'grp' && !grp) r.push('group is empty');
+      if(r.length) errs.push(`Row ${n + 1}: ${r.join('; ')}.`);
+      out.push({row:n + 1, cat, grp, name, number, v, raw:encodeRaw(base, v)});
+    }
+    if(errs.length) return {errs};
+
+    // Where the rows go. Categories and groups are matched by name, in file order.
+    const list = entries(), inside = list.filter(e => this.inScope(scope, e));
+    const first = list.findIndex(e => this.inScope(scope, e));
+    const before = list.slice(0, first), after = list.slice(first + inside.length);
+    const gName = g => data.groups.get(g).name, cName = c => data.cats.find(x => x.i === c).name;
+    const catKey = {}, grpKey = {}, newCats = {}, newNames = {};
+    let tmp = -1;
+    const catOf = r => {
+      if(sk !== 'all') return sk === 'cat' ? +sa : data.groups.get(+sa).cat;
+      const key = r.cat.toLowerCase();
+      if(!(key in catKey)){ const ex = data.cats.find(c => c.name.toLowerCase() === key && !Object.values(catKey).includes(c.i));
+        catKey[key] = ex ? ex.i : tmp--; if(!ex) newCats[catKey[key]] = r.cat; }
+      return catKey[key];
+    };
+    const grpOf = (r, cat) => {
+      if(sk === 'grp') return +sa;
+      const key = cat + '\0' + r.grp.toLowerCase();
+      if(!(key in grpKey)){ const c = cat >= 0 ? data.cats.find(x => x.i === cat) : null;
+        const ex = c && c.groups.find(g => g.name.toLowerCase() === r.grp.toLowerCase() && !Object.values(grpKey).includes(g.i));
+        grpKey[key] = ex ? ex.i : tmp--; if(!ex) newNames[grpKey[key]] = r.grp; }
+      return grpKey[key];
+    };
+    // keep file order, but each group's rows together, groups in order of first appearance
+    const catOrder = [], byCat = new Map();
+    for(const r of out){ r.c = catOf(r); r.g = grpOf(r, r.c);
+      if(!byCat.has(r.c)){ byCat.set(r.c, new Map()); catOrder.push(r.c); }
+      const gm = byCat.get(r.c); if(!gm.has(r.g)) gm.set(r.g, []); gm.get(r.g).push(r); }
+    const ordered = []; for(const c of catOrder) for(const rs of byCat.get(c).values()) ordered.push(...rs);
+    if(sk === 'all' && catOrder.length > 26) return {errs:[`The file has ${catOrder.length} categories; the radio holds at most 26.`]};
+    const total = before.length + ordered.length + after.length;
+    if(total > 1600) return {errs:[`That would make ${total} channels; the radio holds 1600.`]};
+
+    // Reuse the name slot of a channel with the same name and frequency, so unchanged channels stay unchanged.
+    const pool = new Map();
+    for(const e of inside){ const k = nameAt(e.slot).toLowerCase() + '|' + (e.raw[0]*16777216 + (e.raw[1]<<16) + (e.raw[2]<<8) + e.raw[3]);
+      if(!pool.has(k)) pool.set(k, []); pool.get(k).push(e); }
+    let same = 0, changed = 0, added = 0;
+    const used = new Set();
+    for(const r of ordered){   // 1st pass: same name and frequency
+      const hit = (pool.get(r.name.toLowerCase() + '|' + r.v.freq) || []).find(e => !used.has(e));
+      r.old = hit || null; if(hit) used.add(hit);
+    }
+    for(const r of ordered) if(!r.old && r.name.trim()){   // 2nd pass: same name, frequency edited
+      const hit = inside.find(e => !used.has(e) && nameAt(e.slot).toLowerCase() === r.name.toLowerCase());
+      if(hit){ r.old = hit; used.add(hit); }
+    }
+    for(const r of ordered){
+      if(!r.old){ added++; continue; }
+      const o = r.old;
+      const eq = r.raw.every((b, i) => b === o.raw[i]) && nameAt(o.slot) === r.name && numAt(o.slot) === r.number &&
+        bitAt(img, A.NSKIP, o.slot) === +r.v.nskip && o.sskip === +(r.v.scan === 'Skip') && o.pskip === +(r.v.scan === 'PSkip') && o.g === r.g;
+      eq ? same++ : changed++;
+    }
+    const removed = inside.filter(e => !ordered.some(r => r.old === e));
+    const goneGroups = [...new Set(inside.map(e => e.g))].filter(g => !ordered.some(r => r.g === g)).map(gName);
+    const goneCats = sk === 'all' ? [...new Set(inside.map(e => e.cat))].filter(c => !catOrder.includes(c)).map(cName) : [];
+    return {scope, fileName, ordered, before, after, removed, newCats, newNames, same, changed, added,
+      goneGroups, goneCats, inside:inside.length};
+  },
+  apply(p){
+    for(const e of p.removed) releaseSlot(e.slot);
+    const list = p.before.slice();
+    for(const r of p.ordered){
+      let slot = r.old ? r.old.slot : freeSlot();
+      if(slot < 0) throw new Error('No free name slot.');
+      claimSlot(slot, r.name, r.number, r.v.nskip ? 1 : 0);
+      list.push({cat:r.c, g:r.g, slot, raw:r.raw, sskip:+(r.v.scan === 'Skip'), pskip:+(r.v.scan === 'PSkip')});
+    }
+    list.push(...p.after);
+    const {gmap, cmap} = writeList(list, p.newNames, p.newCats);
+    const [k, a] = p.scope.split(':');
+    return k === 'grp' ? 'grp:' + gmap.get(+a) : k === 'cat' ? 'cat:' + cmap.get(+a) : 'summary';
+  },
+};
+// A channel record as values, and back. Bits not listed are kept from the base record.
+function decodeRaw(r){
+  return {freq:r[0]*16777216 + (r[1]<<16) + (r[2]<<8) + r[3], offset:r[4]*16777216 + (r[5]<<16) + (r[6]<<8) + r[7],
+    mode:r[8]>>6, dup:(r[8]>>4)&3, tone:(r[8]>>1)&7, vsc:!!(r[8]&1), ctcss:r[9], dtcs:r[10]>>1,
+    att:!!(r[11]&4), prio:!!(r[11]&2), beep:!!(r[11]&1), ts:(r[13]>>2)&15, pol:r[13]&0x40 ? 1 : 0, scan:'', nskip:false};
+}
+function encodeRaw(base, v){
+  const r = Uint8Array.from(base);
+  const w32 = (o, x) => { r[o] = (x>>>24)&255; r[o+1] = (x>>>16)&255; r[o+2] = (x>>>8)&255; r[o+3] = x&255; };
+  w32(0, v.freq || 0); w32(4, v.offset || 0);
+  r[8] = (v.mode<<6) | (v.dup<<4) | (v.tone<<1) | (v.vsc ? 1 : 0);
+  r[9] = v.ctcss; r[10] = (r[10] & 1) | (v.dtcs<<1);
+  r[11] = (r[11] & ~7) | (v.att ? 4 : 0) | (v.prio ? 2 : 0) | (v.beep ? 1 : 0);
+  r[13] = (r[13] & ~0x7C) | (v.ts<<2) | (v.pol ? 0x40 : 0);
+  return r;
+}
+
+let csvScope = null;
+function csvButtons(scope){
+  return `<button type="button" class="ghost" data-csvout="${esc(scope)}">Export CSV</button>` +
+    `<button type="button" class="ghost" data-csvin="${esc(scope)}" title="Replace these channels with the rows of a CSV file. You see what changes before anything is replaced.">Import CSV</button>`;
+}
+function openImportDialog(p){
+  const li = t => `<li>${esc(t)}</li>`;
+  const body = $('wdBody');
+  if(p.errs){
+    body.innerHTML = `<h2 id="wdTitle">Import CSV: nothing changed</h2>
+      <p class="meta">${esc(p.fileName || '')} can't be imported as it is. Fix these rows and import it again.</p>
+      <ul class="chk">${p.errs.slice(0, 20).map(t => `<li class="bad">${esc(t)}</li>`).join('')}</ul>
+      ${p.errs.length > 20 ? `<p class="meta">…and ${p.errs.length - 20} more.</p>` : ''}
+      <div class="btnrow"><button type="button" class="ghost" id="wdCancel">Close</button></div>`;
+  } else if(p.kind){
+    const mod = csvFor(p.scope), d = mod.dialog(p);
+    body.innerHTML = `<h2 id="wdTitle">${esc(d.title)}</h2><p class="meta">${esc(d.meta)}</p><ul class="chk">${d.list}</ul>
+      <div class="btnrow"><button type="button" class="hot" id="wdGo">Import</button>
+        <button type="button" class="ghost" id="wdCancel">Cancel</button></div>`;
+    $('wdGo').onclick = () => {
+      try { closeEditor(true); mod.apply(p); refresh();
+        log(p.kind === 'ps' ? `Imported ${p.out.length} Program Search banks from ${p.fileName}: ${p.changed.length} changed, ${p.linkChanges.length} link(s) changed.`
+          : `Imported ${p.ranges.length} search ranges and ${p.chans.length} channels from ${p.fileName} into Basic Search band ${p.b.name}.`); }
+      catch(e){ log('Import failed: ' + e.message); $('status').innerHTML = `<span class="warn">Import failed: ${esc(e.message)}</span>`; }
+      $('wdlg').close();
+    };
+  } else {
+    const nG = Object.keys(p.newNames).length, nC = Object.keys(p.newCats).length;
+    body.innerHTML = `<h2 id="wdTitle">Import CSV into ${esc(CSV.scopeName(p.scope))}</h2>
+      <p class="meta">Replaces the ${p.inside} channel${p.inside === 1 ? '' : 's'} there with the ${p.ordered.length} row${p.ordered.length === 1 ? '' : 's'} of ${esc(p.fileName)}.
+        Only this image changes: nothing goes to the radio until you Write to radio, and Revert all undoes it.</p>
+      <ul class="chk">${li(`${p.same} unchanged`)}${li(`${p.changed} changed`)}${li(`${p.added} new`)}${li(`${p.removed.length} removed`)}
+        ${nC ? li(`New categories: ${Object.values(p.newCats).join(', ')}`) : ''}
+        ${nG ? li(`New groups: ${Object.values(p.newNames).join(', ')}`) : ''}
+        ${p.goneGroups.length ? `<li class="bad">Groups removed (not in the file): ${esc(p.goneGroups.join(', '))}</li>` : ''}
+        ${p.goneCats.length ? `<li class="bad">Categories removed (not in the file): ${esc(p.goneCats.join(', '))}</li>` : ''}</ul>
+      <div class="btnrow"><button type="button" class="hot" id="wdGo">Import</button>
+        <button type="button" class="ghost" id="wdCancel">Cancel</button></div>`;
+    $('wdGo').onclick = () => {
+      try {
+        closeEditor(true); current = CSV.apply(p); refresh();
+        log(`Imported ${p.ordered.length} channels from ${p.fileName} into ${current === 'summary' ? 'the whole memory' : CSV.scopeName(current)}: ` +
+          `${p.same} unchanged, ${p.changed} changed, ${p.added} new, ${p.removed.length} removed.`);
+      } catch(e){ log('Import failed: ' + e.message); $('status').innerHTML = `<span class="warn">Import failed: ${esc(e.message)}</span>`; }
+      $('wdlg').close();
+    };
+  }
+  $('wdCancel').onclick = () => $('wdlg').close();
+  $('wdlg').showModal();
+}
+
+// Program Search banks as CSV: the 25 fixed banks are updated by their No., never added or removed.
+// From a Program Search Link page, the import also sets that link's banks to the rows in the file;
+// from the Program Search page, a Links column (e.g. "1 6 9") sets which links each bank is in.
+const PS_HEAD = ['No.','Name','Freq low (MHz)','Freq high (MHz)','TS','Mode','ATT','Links'];
+const PSCSV = {
+  scopeName(scope){ const [k, a] = scope.split(':'); return k === 'psl' ? `Program Search Link ${a}: ${data.links[+a].name}` : 'Program Search'; },
+  banks(scope){ const [k, a] = scope.split(':'); return k === 'psl' ? data.links[+a].banks : data.ps; },
+  linksOf(b){ return data.links.filter(l => l.banks.includes(b)).map(l => l.i).join(' '); },
+  text(scope){
+    const q = s => /[",\r\n]/.test(s) || /^\s|\s$/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    const rows = [PS_HEAD, ...this.banks(scope).map(b => [b.i, b.name, mhz(b.lo), mhz(b.hi), b.ts, b.mode, b.att ? 'ON' : '', this.linksOf(b)].map(v => q(String(v))))];
+    return rows.map(r => r.join(',')).join('\r\n') + '\r\n';
+  },
+  export(scope){
+    const [k, a] = scope.split(':'), label = k === 'psl' ? `link${a}_${data.links[+a].name}` : 'ProgramSearch';
+    saveBytes(`rx7_${label.replace(/[^\w.-]+/g, '_')}_${stamp()}.csv`, new TextEncoder().encode(this.text(scope)));
+    log(`Exported ${this.banks(scope).length} banks of ${this.scopeName(scope)} to CSV.`);
+  },
+  plan(scope, text, fileName){
+    const rows = CSV.parse(text), errs = [];
+    if(rows.length < 2) return {errs:['The file has no bank rows under the header row.']};
+    const norm = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const alias = {no:'no', bank:'no', number:'no', name:'name', freqlowmhz:'lo', freqlow:'lo', low:'lo', freqhighmhz:'hi', freqhigh:'hi', high:'hi',
+      ts:'ts', step:'ts', mode:'mode', att:'att', links:'links', link:'links'};
+    const col = {}; rows[0].forEach((h, i) => { const k = alias[norm(h)]; if(k && col[k] === undefined) col[k] = i; });
+    for(const k of ['no','lo','hi']) if(col[k] === undefined) return {errs:[`No "${{no:'No.', lo:'Freq low (MHz)', hi:'Freq high (MHz)'}[k]}" column in the header row. Export a CSV first to see the layout.`]};
+    const [sk, sa] = scope.split(':'), out = [], seen = new Set();
+    for(let n = 1; n < rows.length; n++){
+      const row = rows[n], cell = k => col[k] === undefined ? undefined : (row[col[k]] ?? '').trim(), r = [];
+      const i = parseInt(cell('no'), 10), b = data.ps[i];
+      if(!b || String(i) !== cell('no').replace(/^0+(?=\d)/, '')){ errs.push(`Row ${n + 1}: No. "${cell('no')}" must be a bank number from 0 to 24.`); continue; }
+      if(seen.has(i)) r.push(`bank ${i} appears twice`); seen.add(i);
+      const v = {name:b.name, lo:b.lo, hi:b.hi, ts:STEPS.indexOf(b.ts), mode:MODES.indexOf(b.mode), att:!!b.att};
+      const mhzOf = (s, label) => { s = (s || '').replace(',', '.'); const hz = Math.round(parseFloat(s) * 1e6);
+        if(!/^\d+(\.\d+)?$/.test(s) || !(hz >= 150000 && hz <= 1300000000)) { r.push(`${label} "${s}" must be 0.150 to 1300 MHz`); return NaN; } return hz; };
+      v.lo = mhzOf(cell('lo'), 'freq low'); v.hi = mhzOf(cell('hi'), 'freq high');
+      if(v.lo >= v.hi) r.push('freq low must be below freq high');
+      const nm = cell('name'); if(nm !== undefined){ if(/[^\x20-\x7e]/.test(nm)) r.push('name has characters the radio can\'t show'); if(nm.length > 16) r.push(`name "${nm}" is longer than 16 characters`); v.name = nm; }
+      const t = cell('ts'); if(t){ const x = parseFloat(t.replace(',', '.')), k = STEPS.slice(0,15).findIndex(s => Math.abs(parseFloat(s) - x) < 0.001);
+        if(k < 0) r.push(`TS "${t}" is not a step the radio has`); else v.ts = k; }
+      const m = cell('mode'); if(m){ const k = ['FM','WFM','AM'].indexOf(m.toUpperCase()); if(k < 0) r.push(`mode "${m}" must be FM, WFM or AM`); else v.mode = k; }
+      const a = cell('att'); if(a !== undefined){ const s = a.toLowerCase();
+        if(['on','yes','y','true','1','x'].includes(s)) v.att = true; else if(['','off','no','n','false','0'].includes(s)) v.att = false; else r.push(`ATT "${a}" should be ON or OFF`); }
+      const lk = cell('links'); if(sk === 'ps' && lk !== undefined){ const ls = lk.split(/[\s;,]+/).filter(Boolean).map(Number);
+        if(ls.some(x => !(x >= 0 && x <= 9) || !Number.isInteger(x))) r.push(`links "${lk}" should be link numbers 0 to 9, e.g. "1 6 9"`); else v.links = ls; }
+      if(r.length) errs.push(`Row ${n + 1}: ${r.join('; ')}.`);
+      out.push({i, v});
+    }
+    if(errs.length) return {errs};
+    const changed = out.filter(({i, v}) => { const b = data.ps[i];
+      return v.name.trimEnd() !== b.name || v.lo !== b.lo || v.hi !== b.hi || STEPS[v.ts] !== b.ts || MODES[v.mode] !== b.mode || v.att !== !!b.att; }).map(x => x.i);
+    // link membership after the import
+    const members = data.links.map(l => new Set(l.banks.map(b => b.i)));
+    if(sk === 'psl') members[+sa] = new Set(out.map(x => x.i));
+    else if(col.links !== undefined) for(const {i, v} of out) if(v.links) for(let L = 0; L < 10; L++) v.links.includes(L) ? members[L].add(i) : members[L].delete(i);
+    const linkChanges = data.links.filter(l => { const now = new Set(l.banks.map(b => b.i)), m = members[l.i]; return now.size !== m.size || [...m].some(x => !now.has(x)); });
+    return {kind:'ps', scope, fileName, out, changed, members, linkChanges};
+  },
+  apply(p){
+    for(const {i, v} of p.out){
+      const o = data.ps[i].o;
+      put.u32(o, v.hi); put.u32(o+4, v.lo); put.str(o+8, 16, v.name);
+      put.bits16(o+24, 0x01E0, v.ts<<5); put.bits16(o+24, 0x000C, v.mode<<2); put.bits16(o+24, 0x0001, v.att ? 1 : 0);
+    }
+    for(const l of p.linkChanges){
+      const o = A.PSLM + 4*l.i, old = (img[o] | (img[o+1]<<8) | (img[o+2]<<16) | (img[o+3]<<24)) >>> 0;
+      let mm = old & 0xFE000000; for(const i of p.members[l.i]) mm |= 1 << i; mm >>>= 0;
+      img[o] = mm & 255; img[o+1] = (mm>>>8) & 255; img[o+2] = (mm>>>16) & 255; img[o+3] = (mm>>>24) & 255;
+    }
+    return p.scope;
+  },
+  dialog(p){
+    const li = t => `<li>${esc(t)}</li>`, [sk] = p.scope.split(':');
+    return {title:`Import CSV into ${this.scopeName(p.scope)}`,
+      meta:`Updates ${p.out.length} bank${p.out.length === 1 ? '' : 's'} from ${p.fileName}, matched by their No. Banks not in the file are left as they are.
+        Only this image changes: nothing goes to the radio until you Write to radio, and Revert all undoes it.`,
+      list:li(`${p.out.length - p.changed.length} banks unchanged`) + li(`${p.changed.length} banks changed${p.changed.length ? ': ' + p.changed.join(', ') : ''}`) +
+        (p.linkChanges.length ? p.linkChanges.map(l => li(`Link ${l.i} ${l.name}: banks ${[...p.members[l.i]].sort((a, b) => a - b).join(', ') || 'none'}`)).join('')
+          : li(sk === 'psl' ? 'The link keeps the same banks' : 'Links unchanged'))};
+  },
+};
+// Basic Search band as CSV: the import replaces the band's search ranges and channels with the
+// file's rows (Type "Range" or "CH"). Entries keep their position's unlisted bits.
+const BS_HEAD = ['Band','Type','Frequency (MHz)','Freq high (MHz)','TS','Mode','Name'];
+const BSCSV = {
+  band(scope){ return data.bands.find(b => b.i === +scope.split(':')[1]); },
+  scopeName(scope){ return 'Basic Search band ' + this.band(scope).name; },
+  text(scope){
+    const b = this.band(scope), q = s => /[",\r\n]/.test(s) || /^\s|\s$/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    const rows = [BS_HEAD, ...b.ranges.map(r => [b.name, 'Range', mhz(r.lo), mhz(r.hi), r.ts, r.mode, '']),
+      ...b.chans.map(c => [b.name, 'CH', mhz(c.freq), '', '', c.mode, c.name])];
+    return rows.map(r => r.map(v => q(String(v))).join(',')).join('\r\n') + '\r\n';
+  },
+  export(scope){
+    const b = this.band(scope);
+    saveBytes(`rx7_BasicSearch_${b.name.replace(/[^\w.-]+/g, '_')}_${stamp()}.csv`, new TextEncoder().encode(this.text(scope)));
+    log(`Exported Basic Search band ${b.name} (${b.ranges.length} ranges, ${b.chans.length} channels) to CSV.`);
+  },
+  plan(scope, text, fileName){
+    const rows = CSV.parse(text), errs = [];
+    if(rows.length < 2) return {errs:['The file has no rows under the header row.']};
+    const norm = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const alias = {band:'band', type:'type', kind:'type', frequencymhz:'f', frequency:'f', freq:'f', freqlowmhz:'f', freqlow:'f', low:'f',
+      freqhighmhz:'hi', freqhigh:'hi', high:'hi', ts:'ts', step:'ts', mode:'mode', name:'name'};
+    const col = {}; rows[0].forEach((h, i) => { const k = alias[norm(h)]; if(k && col[k] === undefined) col[k] = i; });
+    if(col.f === undefined) return {errs:['No "Frequency (MHz)" column in the header row. Export a CSV first to see the layout.']};
+    const ranges = [], chans = [];
+    const mhzOf = (s, label, r) => { s = (s || '').replace(',', '.'); const hz = Math.round(parseFloat(s) * 1e6);
+      if(!/^\d+(\.\d+)?$/.test(s) || !(hz >= 150000 && hz <= 1300000000)){ r.push(`${label} "${s}" must be 0.150 to 1300 MHz`); return NaN; } return hz; };
+    for(let n = 1; n < rows.length; n++){
+      const row = rows[n], cell = k => col[k] === undefined ? '' : (row[col[k]] ?? '').trim(), r = [];
+      let type = cell('type').toLowerCase();
+      if(!type) type = cell('hi') ? 'range' : 'ch';
+      const m = cell('mode'), mode = m ? ['FM','WFM','AM'].indexOf(m.toUpperCase()) : 0;
+      if(mode < 0) r.push(`mode "${m}" must be FM, WFM or AM`);
+      if(['range','search','r'].includes(type)){
+        const lo = mhzOf(cell('f'), 'frequency', r), hi = mhzOf(cell('hi'), 'freq high', r);
+        if(lo >= hi) r.push('frequency must be below freq high');
+        const t = cell('ts'); let ts = 6;
+        if(t){ const x = parseFloat(t.replace(',', '.')); ts = STEPS.slice(0,15).findIndex(s => Math.abs(parseFloat(s) - x) < 0.001); if(ts < 0) r.push(`TS "${t}" is not a step the radio has`); }
+        ranges.push({lo, hi, ts, mode});
+      } else if(['ch','channel','c'].includes(type)){
+        const freq = mhzOf(cell('f'), 'frequency', r), name = col.name === undefined ? '' : (row[col.name] ?? '').trimEnd();   // leading spaces are part of the name
+        if(/[^\x20-\x7e]/.test(name)) r.push('name has characters the radio can\'t show');
+        if(name.length > 4) r.push(`name "${name}" is longer than 4 characters`);
+        chans.push({freq, name, mode});
+      } else r.push(`type "${cell('type')}" should be Range or CH`);
+      if(r.length) errs.push(`Row ${n + 1}: ${r.join('; ')}.`);
+    }
+    if(ranges.length > 20) errs.push(`The file has ${ranges.length} search ranges; a band holds at most 20.`);
+    if(chans.length > 100) errs.push(`The file has ${chans.length} channels; a band holds at most 100.`);
+    if(!ranges.length && !chans.length) errs.push('A band needs at least one search range or channel.');
+    if(errs.length) return {errs};
+    const b = this.band(scope);
+    const same = (x, y) => x && y && x.lo === y.lo && x.hi === y.hi && STEPS[x.ts] === y.ts && MODES[x.mode] === y.mode;
+    const sameC = (x, y) => x && y && x.freq === y.freq && x.name === y.name.trimEnd() && MODES[x.mode] === y.mode;
+    return {kind:'bs', scope, fileName, ranges, chans, b,
+      rSame:ranges.filter((x, k) => same(x, b.ranges[k])).length, cSame:chans.filter((x, k) => sameC(x, b.chans[k])).length};
+  },
+  apply(p){
+    const o = A.BS + 1119*p.b.i, nr = img[o+1117], nc = img[o+1118];
+    p.ranges.forEach((x, k) => {
+      const e = o + 17 + 10*k;
+      if(k >= nr) img.set([0,0,0,0, 0,0,0,0, 0x01,0x80], e);   // template like Add search range
+      put.u32(e, x.hi); put.u32(e+4, x.lo); put.bits16(e+8, 0x03C0, x.ts<<6); put.bits16(e+8, 0x0030, x.mode<<4);
+    });
+    p.chans.forEach((x, k) => {
+      const e = o + 217 + 9*k;
+      if(k >= nc) img.set([0,0,0,0, 0x20,0x20,0x20,0x20, 0x00], e);
+      put.u32(e, x.freq); put.str(e+4, 4, x.name); put.bits(e+8, 0x18, x.mode<<3);
+    });
+    img[o+1117] = p.ranges.length; img[o+1118] = p.chans.length;
+    return p.scope;
+  },
+  dialog(p){
+    const li = t => `<li>${esc(t)}</li>`, b = p.b;
+    return {title:`Import CSV into Basic Search band ${b.name}`,
+      meta:`Replaces the band's ${b.ranges.length} search range${b.ranges.length === 1 ? '' : 's'} and ${b.chans.length} channel${b.chans.length === 1 ? '' : 's'} with the rows of ${p.fileName}.
+        Only this image changes: nothing goes to the radio until you Write to radio, and Revert all undoes it.`,
+      list:li(`Search ranges: ${p.ranges.length} (was ${b.ranges.length}), ${p.rSame} the same as before`) +
+        li(`Channels: ${p.chans.length} (was ${b.chans.length}), ${p.cSame} the same as before`)};
+  },
+};
+const csvFor = scope => /^psl?(:|$)/.test(scope) ? PSCSV : /^bs:/.test(scope) ? BSCSV : CSV;
+
+// ====================================================================================
 // Editor for groups, categories, program search, links and basic search
 // A spec lists the fields, how to write them, and the byte ranges "Restore original" copies back.
 // ====================================================================================
@@ -1374,6 +1847,7 @@ const saveName = ext => 'rx7_memory_' + stamp() + (data && (data.changed || data
 // Serial: connect, handshake, read (E0 -> E1, E8 = switch to 38400, E2 -> E4 blocks -> E5)
 // ====================================================================================
 const PC2RADIO = [0xEE,0xEF], RADIO2PC = [0xEF,0xEE];
+const CIV_ADDR = 0x78, CIV_CTRL = 0xE0;   // IC-RX7 default CI-V address; E0 = the PC
 let port = null, reader = null, writer = null, pumping = false, closing = false, lineErrors = 0;
 let logLines = ['Ready.'];
 function log(s){
@@ -1400,7 +1874,7 @@ function feed(chunk){
 }
 let echoCount = 0, echoWaiters = [];
 function pushFrame(f){
-  if(f[2] === PC2RADIO[0] && f[3] === PC2RADIO[1]){   // our own echo on the single-wire cable
+  if((f[2] === PC2RADIO[0] && f[3] === PC2RADIO[1]) || (f[2] === CIV_ADDR && f[3] === CIV_CTRL)){   // our own echo on the single-wire cable
     echoCount++; const w = echoWaiters; echoWaiters = []; w.forEach(fn => fn()); return;
   }
   frames.push(f);
@@ -1466,6 +1940,7 @@ async function connect(){
 }
 async function reopen(baud){ await stopPump(); await port.close(); await openPort(baud); log('Port reopened at '+baud+' baud.'); }
 async function disconnect(){
+  await Scanner.halt();
   await stopPump();
   try { if(port) await port.close(); } catch(e){ log('Close error: '+e.message); }
   port = null; writer = null; reader = null;
@@ -1475,6 +1950,7 @@ async function disconnect(){
 function setConnected(on){
   $('btnConnect').disabled = on; $('btnDisconnect').disabled = !on; $('btnRead').disabled = !on; $('baud').disabled = on;
   updateStatus();
+  if(current === 'scan') show('scan', true);
 }
 async function send(cmd, payload, preamble=0, quiet=false){
   const p = payload || new Uint8Array(0), f = new Uint8Array(preamble + 6 + p.length);
@@ -1514,6 +1990,7 @@ async function handshake(){
   throw new Error('No reply from the radio after 4 attempts. Check the cable, and power-cycle the radio if a read failed earlier.');
 }
 async function readMemory(){
+  if(Scanner.active()){ log('Stopping the scanner before the clone read.'); await Scanner.halt(); }
   if(data && (data.changed || data.otherCount)) log('Note: reading replaces the edited image shown now (it is not written to the radio).');
   $('btnRead').disabled = true; $('btnDisconnect').disabled = true; $('btnWrite').disabled = true;
   const prog = $('prog'); prog.hidden = false; prog.value = 0;
@@ -1592,6 +2069,7 @@ function compareImages(a, b){
 }
 
 async function writeMemory(image){
+  if(Scanner.active()){ log('Stopping the scanner before the clone write.'); await Scanner.halt(); }
   $('btnRead').disabled = true; $('btnDisconnect').disabled = true; $('btnWrite').disabled = true;
   const prog = $('prog'); prog.hidden = false; prog.value = 0;
   closeEditor(true);
@@ -1711,6 +2189,331 @@ function openWriteDialog(){
 }
 
 // ====================================================================================
+// Scanner control over CI-V
+// The IC-RX7 manual (p.88) lists exactly these commands: 00/01 transceive, 03/04 read, 05/06 set, 15 01/02.
+// Tested on the radio: 03/04 read frequency and mode, 05/06 set them (VFO mode only),
+// 15 01 squelch open, 15 02 signal level. 07/08 (VFO/memory) and 0E (scan) are refused,
+// so scanning is done by the PC: tune, listen, check squelch, move on.
+// ====================================================================================
+const CIV_MODES = {FM:[0x05], AM:[0x02], WFM:[0x06]};   // IC-RX7 manual p.88: 06 + 02 AM / 05 FM / 06 WFM
+const CIV_MODE_NAME = {0x05:'FM', 0x02:'AM', 0x06:'WFM'};
+const SC_STEPS = [[5000,'5 kHz'],[6250,'6.25 kHz'],[8333.33,'8.33 kHz'],[9000,'9 kHz'],[10000,'10 kHz'],[12500,'12.5 kHz'],
+  [25000,'25 kHz'],[50000,'50 kHz'],[100000,'100 kHz'],[200000,'200 kHz']];
+const stepHz = ts => ts === '8.33k' ? 25000/3 : parseFloat(ts) * 1000;   // radio TS label ('12.5k') to Hz
+const toBCD = hz => { let v = Math.round(hz); const b = []; for(let i=0; i<5; i++){ const d = v % 100; b.push(((d/10|0)<<4) | (d%10)); v = Math.floor(v/100); } return b; };
+const bcdByte = x => (x>>4)*10 + (x&15);
+const fromBCD = b => { let v = 0, m = 1; for(const x of b){ v += bcdByte(x)*m; m *= 100; } return v; };
+
+let civChain = Promise.resolve();
+function civ(bytes, ms=400){   // one CI-V exchange at a time; resolves the radio's reply frame or null
+  const run = civChain.then(async () => {
+    if(!port || !writer) return null;
+    drain();
+    await writer.write(new Uint8Array([0xFE, 0xFE, CIV_ADDR, CIV_CTRL, ...bytes, 0xFD]));
+    const deadline = Date.now() + ms;
+    while(Date.now() < deadline){
+      const f = await nextFrame(deadline - Date.now()); if(!f) break;
+      if(f[2] === CIV_CTRL && f[3] === CIV_ADDR) return f;
+    }
+    return null;
+  });
+  civChain = run.catch(() => {});
+  return run;
+}
+
+const Scanner = (() => {
+  const cfg = Object.assign({f:'145.000', step:12500, src:'range', lo:'118.000', hi:'137.000', rstep:25000, rmode:'AM',
+    noskip:true, dwell:150, pause:'2000'}, JSON.parse(localStorage.getItem('rx7-scan') || '{}'));
+  const st = {freq:null, mode:'', sq:false, s:0, name:'', mon:false, scanning:false, running:false, skip:false,
+    fails:0, list:[], pos:0, item:null, hit:null, msg:''};
+  const hits = [], locked = new Set();
+  const save = () => { try { localStorage.setItem('rx7-scan', JSON.stringify(cfg)); } catch(_){} };
+  const fmt = hz => hz ? LCD.freqStr(hz) : '---';
+  const ok = f => f && f[4] === 0xFB, ng = f => f && f[4] === 0xFA;
+
+  // ---- radio I/O ----
+  function answered(f){
+    if(f){ st.fails = 0; return f; }
+    if(++st.fails >= 6){ st.msg = 'The radio stopped answering CI-V. Check it is on, not in clone mode, and the cable is in.'; halt(); log('Scanner: ' + st.msg); }
+    return null;
+  }
+  async function readFreq(){ const f = answered(await civ([0x03])); if(f && f[4] === 0x03 && f.length >= 11) st.freq = fromBCD(f.slice(5, 10)); }
+  async function readMode(){ const f = answered(await civ([0x04])); if(f && f[4] === 0x04) st.mode = CIV_MODE_NAME[f[5]] || '?'; }
+  async function readSq(){ const f = answered(await civ([0x15, 0x01])); if(f && f[4] === 0x15) st.sq = f[6] === 0x01; return st.sq; }
+  async function readS(){ const f = answered(await civ([0x15, 0x02])); if(f && f[4] === 0x15 && f.length >= 9) st.s = Math.min(1, (bcdByte(f[6])*100 + bcdByte(f[7])) / 255); }
+  async function setFreq(hz, quiet=false){
+    const f = answered(await civ([0x05, ...toBCD(hz)]));
+    if(ok(f)){ st.freq = hz; if(!quiet) log(`Scanner: tuned to ${fmt(hz)} MHz.`); return true; }
+    if(ng(f)) log(`Scanner: the radio refused ${fmt(hz)} MHz (outside its range?).`);
+    return false;
+  }
+  async function setMode(m, quiet=false){
+    const f = answered(await civ([0x06, ...CIV_MODES[m]]));
+    if(ok(f)){ st.mode = m; if(!quiet) log(`Scanner: mode ${m}.`); return true; }
+    if(ng(f)) log(`Scanner: the radio refused mode ${m}.`);
+    return false;
+  }
+
+  // ---- activity log ----
+  function openHit(){ st.hit = {t:new Date(), freq:st.freq, name:st.name, mode:st.mode, peak:st.s, start:Date.now()}; }
+  function trackHit(){ if(st.hit) st.hit.peak = Math.max(st.hit.peak, st.s); }
+  function closeHit(){
+    if(!st.hit) return;
+    st.hit.secs = (Date.now() - st.hit.start) / 1000; hits.unshift(st.hit); if(hits.length > 500) hits.pop(); st.hit = null; paintLog();
+  }
+
+  // ---- loops ----
+  // Memory channel name for a frequency, so monitored signals are labelled too.
+  function nameFor(hz){
+    if(!data || !hz) return '';
+    for(const c of data.cats) for(const g of c.groups) for(const ch of g.chans) if(ch.freq === hz) return ch.name || g.name;
+    return '';
+  }
+  async function poll(){
+    const before = st.freq;
+    await readFreq(); await readSq(); await readS();
+    if(++st.pos % 6 === 1 || !st.mode) await readMode();
+    if(st.freq !== before) st.name = nameFor(st.freq);
+    if(st.hit && st.hit.freq !== st.freq) closeHit();   // dial turned while a signal was open: new row
+    if(st.sq && !st.hit) openHit(); else if(st.sq) trackHit(); else closeHit();
+    if(st.hit) paintLog();
+  }
+  async function scanStep(){
+    if(!st.list.length){ st.msg = 'Nothing to scan: the list is empty.'; st.scanning = false; return; }
+    const it = st.list[st.pos++ % st.list.length];
+    if(locked.has(it.freq)) return;
+    st.item = it; st.name = it.name || '';
+    if(it.mode && it.mode !== st.mode) await setMode(it.mode, true);
+    if(!await setFreq(it.freq, true)) return;
+    paint();
+    await sleep(cfg.dwell);
+    if(!st.scanning || !await readSq()) { st.s = 0; return; }
+    await readS(); openHit(); paint(); paintLog();
+    let last = Date.now();
+    while(st.scanning && !st.skip){
+      await sleep(150);
+      if(await readSq()){ last = Date.now(); await readS(); trackHit(); paintLog(); }
+      else { st.s = 0; if(cfg.pause !== 'hold' && Date.now() - last > +cfg.pause) break; }
+      paint();
+    }
+    st.skip = false; closeHit();
+  }
+  async function loop(){
+    if(st.running) return;
+    st.running = true;
+    try {
+      while((st.mon || st.scanning) && port && !LCD.busy){
+        if(st.scanning) await scanStep(); else { await poll(); await sleep(200); }
+        paint();
+      }
+    } catch(e){ log('Scanner error: ' + e.message); }
+    st.running = false; st.mon = st.scanning = false; closeHit(); paint();
+    lcdForView(); if(!data && current !== 'scan' && !LCD.busy) LCD.idle(port ? 'READY' : 'NO DATA');
+  }
+  async function halt(){
+    st.mon = st.scanning = false;
+    for(let i=0; i<60 && st.running; i++) await sleep(50);
+  }
+
+  // ---- scan list ----
+  function buildList(){
+    if(cfg.src === 'range'){
+      const lo = Math.round(parseFloat(cfg.lo)*1e6), hi = Math.round(parseFloat(cfg.hi)*1e6), step = +cfg.rstep, out = [];
+      if(!(lo > 0 && hi >= lo && step > 0)) return [];
+      for(let k=0; lo + k*step <= hi + 1 && out.length < 20000; k++) out.push({freq:Math.round(lo + k*step), mode:cfg.rmode, name:''});
+      return out;
+    }
+    if(!data) return [];
+    const out = [];
+    const [sk, sa] = String(cfg.src).split(':');
+    if(sk === 'ps' || sk === 'psl' || sk === 'bs'){
+      // Search scans, as the radio does them: each range low to high at its own step and mode.
+      // Program Skip: frequencies of memory channels marked PSkip are left out.
+      const pskip = new Set();
+      if(cfg.noskip) for(const g of data.groups.values()) for(const ch of g.chans) if(ch.scan === 'PSkip') pskip.add(ch.freq);
+      const add = (freq, mode, name) => { if(out.length < 20000 && !pskip.has(freq) && CIV_MODES[mode]) out.push({freq, mode, name}); };
+      const sweep = (lo, hi, ts, mode, name) => {
+        if(lo > hi) [lo, hi] = [hi, lo];
+        const step = stepHz(ts); if(!(step > 0)) return;
+        for(let k=0; lo + k*step <= hi + 1 && out.length < 20000; k++) add(Math.round(lo + k*step), mode, name);
+      };
+      if(sk === 'ps'){ const b = data.ps[+sa]; if(b) sweep(b.lo, b.hi, b.ts, b.mode, b.name); }
+      if(sk === 'psl'){ const l = data.links[+sa]; if(l) for(const b of l.banks) sweep(b.lo, b.hi, b.ts, b.mode, b.name); }
+      if(sk === 'bs'){ const b = data.bands.find(x => x.i === +sa);
+        if(b){ for(const r of b.ranges) sweep(r.lo, r.hi, r.ts, r.mode, b.name); for(const c of b.chans) add(c.freq, c.mode, c.name.trim() || b.name); } }
+      return out;
+    }
+    for(const c of data.cats) for(const g of c.groups){
+      if(cfg.src !== 'all' && cfg.src !== 'cat:'+c.i && cfg.src !== 'grp:'+g.i) continue;
+      for(const ch of g.chans){
+        if(cfg.noskip && ch.scan) continue;
+        out.push({freq:ch.freq, mode:ch.mode, name:ch.name || g.name});
+      }
+    }
+    return out;
+  }
+
+  // ---- display ----
+  function drawLCD(){
+    LCD.live({title: st.scanning ? (st.sq || st.hit ? 'SCAN PAUSE' : 'PC SCAN') : st.mon ? 'MONITOR' : 'CI-V',
+      freq: st.freq, mode: st.mode, name: st.name, s: st.s, busy: st.sq, foot: st.mon || st.scanning ? '' : 'OFF'});
+  }
+  const el = id => document.getElementById(id);
+  function paint(){
+    if(!LCD.busy && (st.mon || st.scanning || current === 'scan')) drawLCD();
+    if(current !== 'scan' || !el('sc_freq')) return;
+    el('sc_freq').textContent = fmt(st.freq) + (st.freq ? ' MHz' : '');
+    el('sc_mode').textContent = st.mode || '--';
+    el('sc_busy').hidden = !st.sq;
+    el('sc_meter').style.width = Math.round(st.s*100) + '%';
+    el('sc_sig').textContent = `Signal ${Math.round(st.s*255)} of 255 · squelch ${st.sq ? 'open' : 'closed'}`;
+    el('sc_what').textContent = st.scanning ? (st.name ? `Scanning: ${st.name}` : 'Scanning') + ` · ${st.list.length} in list` + (locked.size ? `, ${locked.size} locked out` : '') : '';
+    el('sc_msg').textContent = st.msg; el('sc_msg').hidden = !st.msg;
+    const on = !!port && !LCD.busy;
+    el('sc_mon').textContent = st.mon ? 'Stop monitor' : 'Start monitor';
+    el('sc_mon').disabled = !on || st.scanning;
+    el('sc_go').disabled = !on || st.scanning;
+    el('sc_stop').disabled = !st.scanning;
+    el('sc_skip').disabled = !st.scanning; el('sc_lock').disabled = !st.scanning;
+    for(const b of document.querySelectorAll('#view [data-sc-need]')) b.disabled = !on || st.scanning;
+    for(const b of document.querySelectorAll('#view [data-scmode]')) b.setAttribute('aria-pressed', b.dataset.scmode === st.mode);
+  }
+  function paintLog(){
+    const t = el('sc_log'); if(!t) return;
+    const rows = allHits();
+    t.innerHTML = rows.length ? rows.map(h => `<tr${h.live ? ' class="on"' : ''}><td>${h.t.toLocaleTimeString()}</td><td class="num">${fmt(h.freq)}</td><td class="name">${esc(h.name || '')}</td>
+      <td>${esc(h.mode)}</td><td class="num">${h.secs.toFixed(1)} s${h.live ? ' <b>(on air)</b>' : ''}</td><td class="num">${Math.round(h.peak*255)}</td></tr>`).join('')
+      : '<tr><td colspan="6" class="dim">Nothing heard yet. Every time the squelch opens, it is listed here.</td></tr>';
+  }
+  // Finished rows plus the one still open, newest first.
+  const allHits = () => st.hit ? [{...st.hit, secs:(Date.now() - st.hit.start)/1000, live:true}, ...hits] : hits;
+  function view(){
+    const o = (v, l) => `<option value="${esc(v)}"${String(cfg.src) === String(v) ? ' selected' : ''}>${esc(l)}</option>`;
+    let src = o('range', 'Frequency range');
+    if(data){ src += o('all', `All memory channels (${data.channels})`);
+      for(const c of data.cats){ src += `<optgroup label="${esc(c.name)}">` + o('cat:'+c.i, 'Whole category: ' + c.name) +
+        c.groups.map(g => o('grp:'+g.i, g.name + ' (' + g.chans.length + ')')).join('') + '</optgroup>'; }
+      const steps = (lo, hi, ts) => Math.floor(Math.abs(hi - lo) / stepHz(ts)) + 1;
+      src += '<optgroup label="Program Search">' + data.ps.map(b => o('ps:'+b.i, `${b.i}: ${b.name.trim() || '(blank)'} · ${LCD.freqStr(b.lo)}–${LCD.freqStr(b.hi)} ${b.mode}`)).join('') + '</optgroup>';
+      src += '<optgroup label="Program Search Link">' + data.links.map(l => o('psl:'+l.i, `Link ${l.i}: ${l.name.trim() || '(blank)'} · ${l.banks.length} banks, ${l.banks.reduce((n, b) => n + steps(b.lo, b.hi, b.ts), 0)} steps`)).join('') + '</optgroup>';
+      if(data.bands.length) src += '<optgroup label="Basic Search">' + data.bands.map(b => o('bs:'+b.i, `${b.name.trim() || '(blank)'} · ${b.ranges.length} ranges, ${b.chans.length} ch`)).join('') + '</optgroup>';
+    }
+    const search = /^(ps|psl|bs):/.test(String(cfg.src));
+    const sel = (id, list, cur) => `<select id="${id}">${list.map(([v, l]) => `<option value="${v}"${String(v) === String(cur) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+    const range = cfg.src === 'range';
+    setTimeout(() => { paint(); paintLog(); });
+    return `<h2>Scanner control</h2>
+      <p class="meta">Live control of the radio over CI-V (address 78, 9600 baud) through the clone cable.</p>
+      <p class="note"><b>Put the radio in VFO mode first.</b> In memory or scan mode it accepts the commands but keeps listening to its own channel.
+        Set the radio's squelch so it is closed on an empty channel: the PC scan stops wherever the squelch opens. Tone squelch and volume stay on the radio.</p>
+      ${!port ? '<p class="warn">Press Connect first (9600 baud).</p>' : +$('baud').value !== 9600 ? '<p class="warn">CI-V needs 9600 baud: Disconnect, set Baud to 9600 in the Serial log settings, and Connect again.</p>' : ''}
+      <p class="warn" id="sc_msg" hidden></p>
+      <div class="scan">
+        <div class="card"><h3>Radio now</h3>
+          <div class="live"><span class="big" id="sc_freq">---</span><span class="pill" id="sc_mode">--</span><span class="busy" id="sc_busy" hidden>BUSY</span></div>
+          <div class="meter" aria-hidden="true"><div id="sc_meter"></div></div>
+          <div class="meta" id="sc_sig" style="margin:0">Signal -</div><div class="meta" id="sc_what" style="margin:4px 0 10px"></div>
+          ${btnRow('<button type="button" class="hot" id="sc_mon">Start monitor</button>')}
+        </div>
+        <div class="card"><h3>Tune</h3>
+          <form id="sc_tune" class="inl"><label>Frequency (MHz)<input type="text" inputmode="decimal" id="sc_f" value="${esc(cfg.f)}" autocomplete="off"></label>
+            <button type="submit" data-sc-need>Set</button></form>
+          <div class="seg">${Object.keys(CIV_MODES).map(m => `<button type="button" class="ghost" data-scmode="${m}" data-sc-need aria-pressed="false">${m}</button>`).join('')}</div>
+          <div class="inl"><label>Step${sel('sc_step', SC_STEPS, cfg.step)}</label>
+            <button type="button" class="ghost" data-scstep="-1" data-sc-need aria-label="Step down">&#9664;</button>
+            <button type="button" class="ghost" data-scstep="1" data-sc-need aria-label="Step up">&#9654;</button></div>
+        </div>
+        <div class="card"><h3>PC scan</h3>
+          <label>Scan<select id="sc_src">${src}</select></label>
+          ${range ? `<div class="two"><label>From (MHz)<input type="text" inputmode="decimal" id="sc_lo" value="${esc(cfg.lo)}"></label>
+            <label>To (MHz)<input type="text" inputmode="decimal" id="sc_hi" value="${esc(cfg.hi)}"></label></div>
+            <div class="two"><label>Step${sel('sc_rstep', SC_STEPS, cfg.rstep)}</label><label>Mode${sel('sc_rmode', Object.keys(CIV_MODES).map(m => [m, m]), cfg.rmode)}</label></div>`
+          : `<label class="chk"><input type="checkbox" id="sc_noskip"${cfg.noskip ? ' checked' : ''}> ${search ? 'Program Skip: leave out frequencies of memory channels marked PSkip' : 'Leave out channels marked Skip or PSkip'}</label>`}
+          ${search ? '<p class="meta" style="margin:0 0 8px">Each range is swept low to high at its own step and mode, like the radio\'s own search. Lists stop at 20,000 steps.</p>' : ''}
+          <div class="two"><label>Listen per channel${sel('sc_dwell', [[100,'100 ms'],[150,'150 ms'],[250,'250 ms'],[400,'400 ms']], cfg.dwell)}</label>
+            <label>On a signal${sel('sc_pause', [['2000','Resume after 2 s'],['5000','Resume after 5 s'],['hold','Stay until Skip']], cfg.pause)}</label></div>
+          <div class="btnrow"><button type="button" class="hot" id="sc_go">Start scan</button><button type="button" class="ghost" id="sc_stop">Stop</button>
+            <button type="button" class="ghost" id="sc_skip">Skip</button><button type="button" class="ghost" id="sc_lock" title="Skip this frequency for the rest of the session">Lock out</button></div>
+          <p class="meta" style="margin:0">About 3 to 4 channels a second at 9600 baud.${locked.size ? ` ${locked.size} locked out: <button type="button" class="ghost" id="sc_unlock">Clear lockouts</button>` : ''}</p>
+        </div>
+      </div>
+      <h3 style="margin:0 0 8px">Activity</h3>
+      ${btnRow('<button type="button" class="ghost" id="sc_csv">Save as CSV</button>', '<button type="button" class="ghost" id="sc_clear">Clear</button>')}
+      <div class="scroll"><table><thead><tr><th>Time</th><th class="num">Frequency</th><th class="name">Name</th><th>Mode</th><th class="num">Duration</th><th class="num">Peak signal</th></tr></thead><tbody id="sc_log"></tbody></table></div>`;
+  }
+
+  // ---- UI events (wired from the view's handlers) ----
+  function readCfg(){
+    const v = id => el(id) ? el(id).value : undefined;
+    for(const [k, id] of [['f','sc_f'],['step','sc_step'],['src','sc_src'],['lo','sc_lo'],['hi','sc_hi'],['rstep','sc_rstep'],['rmode','sc_rmode'],['dwell','sc_dwell'],['pause','sc_pause']])
+      if(v(id) !== undefined) cfg[k] = v(id);
+    cfg.step = +cfg.step; cfg.rstep = +cfg.rstep; cfg.dwell = +cfg.dwell;
+    if(el('sc_noskip')) cfg.noskip = el('sc_noskip').checked;
+    save();
+  }
+  function change(t){
+    readCfg();
+    if(t.id === 'sc_src') show('scan', true);
+    if(st.scanning && ['sc_src','sc_lo','sc_hi','sc_rstep','sc_rmode','sc_noskip'].includes(t.id)){ st.list = buildList(); st.pos = 0; paint(); }
+    return true;
+  }
+  async function once(fn){   // a single command while neither monitor nor scan runs: then refresh the display
+    await fn();
+    if(!st.mon && !st.scanning){ await readFreq(); await readMode(); await readSq(); await readS(); }
+    paint();
+  }
+  async function tune(){
+    readCfg();
+    const mhzv = parseFloat(String(cfg.f).replace(',', '.'));
+    if(!(mhzv >= 0.15 && mhzv <= 1300)){ st.msg = 'Enter a frequency between 0.150 and 1300 MHz.'; paint(); return; }
+    st.msg = ''; st.name = '';
+    await once(() => setFreq(Math.round(mhzv*1e6)));
+  }
+  function click(b){
+    if(!b) return false;
+    const id = b.id;
+    if(b.dataset.scmode){ st.name = ''; once(() => setMode(b.dataset.scmode)); return true; }
+    if(b.dataset.scstep){
+      readCfg(); const base = st.freq || Math.round(parseFloat(cfg.f)*1e6);
+      const hz = Math.round(base + (+b.dataset.scstep)*cfg.step);
+      cfg.f = LCD.freqStr(hz); if(el('sc_f')) el('sc_f').value = cfg.f; save(); st.name = '';
+      once(() => setFreq(hz)); return true;
+    }
+    if(id === 'sc_mon'){ st.msg = ''; st.mon = !st.mon; st.fails = 0; if(st.mon){ log('Scanner: monitor started.'); loop(); } else log('Scanner: monitor stopped.'); paint(); return true; }
+    if(id === 'sc_go'){ readCfg(); start(); return true; }
+    if(id === 'sc_stop'){ st.scanning = false; st.skip = false; log('Scanner: PC scan stopped.'); paint(); return true; }
+    if(id === 'sc_skip'){ st.skip = true; return true; }
+    if(id === 'sc_lock'){ if(st.item){ locked.add(st.item.freq); log(`Scanner: locked out ${fmt(st.item.freq)} MHz.`); } st.skip = true; show('scan', true); return true; }
+    if(id === 'sc_unlock'){ locked.clear(); show('scan', true); return true; }
+    if(id === 'sc_clear'){ hits.length = 0; if(st.hit) st.hit.start = Date.now(), st.hit.t = new Date(); paintLog(); return true; }
+    if(id === 'sc_csv'){
+      const rows = [['time','frequency_mhz','name','mode','duration_s','peak_signal'],
+        ...allHits().slice().reverse().map(h => [h.t.toISOString(), (h.freq/1e6).toFixed(6), '"' + (h.name || '').replace(/"/g, '""') + '"', h.mode, h.secs.toFixed(1), Math.round(h.peak*255)])];
+      saveBytes('rx7_activity_' + stamp() + '.csv', new TextEncoder().encode(rows.map(r => r.join(',')).join('\r\n') + '\r\n'));
+      return true;
+    }
+    return false;
+  }
+  // Start a PC scan over the current selection (cfg.src).
+  function start(){
+    st.list = buildList(); st.pos = 0; st.fails = 0; st.msg = '';
+    if(!st.list.length){ st.msg = cfg.src === 'range' ? 'Check the range: From must be below To.' : 'No channels to scan in this selection.'; paint(); return; }
+    if(st.list.length >= 20000) st.msg = 'This selection has more than 20,000 steps: only the first 20,000 are scanned. At 3 to 4 a second a full pass takes well over an hour, so a smaller bank or link is usually better.';
+    st.mon = false; st.scanning = true; log(`Scanner: PC scan started over ${st.list.length} frequencies.`); loop(); paint();
+  }
+  // From a category or group page: open Scanner control on that selection, and scan it when connected.
+  function scanFrom(src){
+    cfg.src = src; save();
+    show('scan');
+    if(!port || LCD.busy){ st.msg = 'Connect at 9600 baud, then press Start scan.'; paint(); return; }
+    if(st.scanning){ st.list = buildList(); st.pos = 0; log(`Scanner: now scanning ${st.list.length} frequencies.`); paint(); return; }
+    start();
+  }
+
+  return {view, paint, drawLCD, halt, click, change, tune, scanFrom, active: () => st.mon || st.scanning, state: st, cfg, hits};
+})();
+
+// ====================================================================================
 // Wiring
 // ====================================================================================
 $('btnConnect').onclick = () => connect().catch(e => {
@@ -1740,19 +2543,31 @@ $('fileIn').onchange = async e => {
   catch(err){ log('Could not open '+f.name+': '+err.message); $('status').innerHTML = '<span class="warn">Could not open '+esc(f.name)+':</span> '+esc(err.message); }
   e.target.value = '';
 };
-$('tree').onclick = e => { const b = e.target.closest('button[data-view]'); if(b){ $('q').value = ''; show(b.dataset.view); } };
+$('csvIn').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if(!f || !csvScope || !data) return;
+  let p;
+  try { p = csvFor(csvScope).plan(csvScope, await f.text(), f.name); } catch(err){ p = {errs:['Could not read the file: ' + err.message]}; }
+  p.fileName = f.name; openImportDialog(p);
+};
+$('tree').onclick = e => { const b = e.target.closest('button[data-view]'); if(b){ $('q').value = ''; closeEditor(true); show(b.dataset.view); } };
 function activate(el){
   const opb = el.closest('button[data-op]'); if(opb){ runOp(opb); return true; }
+  const co = el.closest('button[data-csvout]'); if(co){ csvFor(co.dataset.csvout).export(co.dataset.csvout); return true; }
+  const ci = el.closest('button[data-csvin]'); if(ci){ csvScope = ci.dataset.csvin; $('csvIn').click(); return true; }
+  const sb = el.closest('button[data-scan]'); if(sb){ closeEditor(true); $('q').value = ''; Scanner.scanFrom(sb.dataset.scan); return true; }
   const ch = el.closest('tr[data-rec]'); if(ch) return openEditor(+ch.dataset.rec), true;
   const ed = el.closest('[data-edit]'); if(!ed) return false;
   const key = ed.dataset.edit;
   if(key.startsWith('view:')){ closeEditor(true); show(key.slice(5)); } else openEdit(key);
   return true;
 }
-$('view').addEventListener('click', e => activate(e.target));
+$('view').addEventListener('click', e => { if(current === 'scan' && Scanner.click(e.target.closest('button'))) return; activate(e.target); });
+$('view').addEventListener('submit', e => { if(e.target.id === 'sc_tune'){ e.preventDefault(); Scanner.tune(); } });
+$('btnScanner').onclick = () => { closeEditor(true); $('q').value = ''; show('scan'); };
 $('view').addEventListener('keydown', e => { if(e.key === 'Enter' && e.target.matches('tr') && activate(e.target)) e.preventDefault(); });
 $('view').addEventListener('change', e => {
   const t = e.target;
+  if(t.id && t.id.startsWith('sc_')){ Scanner.change(t); return; }
   if(t.dataset.set !== undefined){
     const v = +t.value;
     if(t.dataset.set === 'fm') put.bits(A.COMMON + 0x23, 0x80, v ? 0x80 : 0); else img[A.COMMON + parseInt(t.dataset.set)] = v;
@@ -1793,7 +2608,7 @@ if(window.__RX7_TEST_B64){
     if(last) setImage(fromB64(last.b64), last.info.replace(/ \(restored\)$/, '') + ' (restored)', false, last.o64 ? fromB64(last.o64) : null);
   } catch(_){}
 }
-window.__rx7 = {LCD, openEditor, openEdit, show, toIcf, ops, BS, checkImage, entries, compareImages, encodeE4, runOp, refresh,
+window.__rx7 = {LCD, CSV, PSCSV, BSCSV,openImportDialog, openEditor, openEdit, show, toIcf, ops, BS, checkImage, entries, compareImages, encodeE4, runOp, refresh,
   get img(){ return img; }, get orig(){ return orig; }, get data(){ return data; }};
 }
 </script>
